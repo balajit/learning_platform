@@ -230,6 +230,12 @@ class WritingFrameResidual(BaseModel):
     along_basis_residual: float = Field(ge=0)
     normal_basis_residual: float = Field(ge=0)
 
+    @model_validator(mode="after")
+    def validate_residual(self) -> WritingFrameResidual:
+        if not math.isfinite(self.along_basis_residual) or not math.isfinite(self.normal_basis_residual):
+            raise ValueError("writing-frame residuals must be finite")
+        return self
+
 
 class NotationWritingFrame(BaseModel):
     """Common owner/region writing basis derived from all eligible glyph quads."""
@@ -721,6 +727,19 @@ class NotationRelationshipGraph(BaseModel):
                 expected_owner_scope = "single_owner"
             if row.owner_scope != expected_owner_scope:
                 raise ValueError("row hypothesis owner scope differs from member attributions")
+        if tuple(sorted(self.correspondences, key=lambda item: item.correspondence_id)) != self.correspondences:
+            raise ValueError("relationship graph correspondences must be sorted by identity")
+        if tuple(sorted(self.unmatched_rawdict_observation_ids)) != self.unmatched_rawdict_observation_ids:
+            raise ValueError("unmatched RAWDICT observations must be sorted")
+        if tuple(sorted(self.unmatched_trace_observation_ids)) != self.unmatched_trace_observation_ids:
+            raise ValueError("unmatched trace observations must be sorted")
+        if any(
+            item.archive_id != self.archive_id
+            or item.source_index_sha256 != self.source_index_sha256
+            or item.page_number != self.page_number
+            for item in self.correspondences
+        ):
+            raise ValueError("correspondence provenance differs from relationship graph")
         correspondence_ids = [item.correspondence_id for item in self.correspondences]
         if len(correspondence_ids) != len(set(correspondence_ids)):
             raise ValueError("relationship graph contains duplicate correspondence components")
@@ -768,10 +787,15 @@ class NotationRelationshipGraph(BaseModel):
         report_ids = [item.report_id for item in self.enumeration_reports]
         if len(report_ids) != len(set(report_ids)):
             raise ValueError("relationship graph enumeration reports must be unique")
-        if tuple(sorted(report_ids)) != tuple(sorted(
-            item.report_id for item in self.enumeration_reports
-        )):
-            raise ValueError("relationship graph enumeration reports must be deterministic")
+        if tuple(sorted(self.enumeration_reports, key=lambda item: item.report_id)) != self.enumeration_reports:
+            raise ValueError("relationship graph enumeration reports must be sorted by identity")
+        if any(
+            item.scope_identity[:3] != (
+                self.archive_id, self.source_index_sha256, str(self.page_number)
+            )
+            for item in self.enumeration_reports
+        ):
+            raise ValueError("relationship graph enumeration report scope differs from graph")
         disposition_ids = [item.observation_id for item in self.measurement_dispositions]
         if len(disposition_ids) != len(set(disposition_ids)):
             raise ValueError("relationship graph contains duplicate measurement dispositions")
