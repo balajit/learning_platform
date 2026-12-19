@@ -1871,6 +1871,7 @@ def _row_hypotheses_for_group(
     comparison_budget: int,
     prior_comparisons: int = 0,
     previous_hypothesis_ids: Sequence[str] = (),
+    previous_last_examined_candidate_key: tuple[str, ...] | None = None,
 ) -> tuple[list[RowHypothesis], int]:
     """Build row cliques from one exact owner/region writing frame."""
     def normal_interval(
@@ -1937,7 +1938,9 @@ def _row_hypotheses_for_group(
             emitted_candidate_ids=tuple(previous_hypothesis_ids) + tuple(
                 item.hypothesis_id for item in hypotheses
             ),
-            last_examined_candidate_key=last_examined_key,
+            last_examined_candidate_key=(
+                last_examined_key or previous_last_examined_candidate_key
+            ),
             next_unprocessed_candidate_key=next_key,
             limit_value=prior_comparisons + comparison_budget,
             complete=False,
@@ -2764,6 +2767,10 @@ def build_notation_relationship_graph(
             ),
             previous_hypothesis_ids=tuple(
                 item.hypothesis_id for item in row_hypotheses
+            ),
+            previous_last_examined_candidate_key=(
+                tuple(sorted(row_hypotheses[-1].member_observation_ids))
+                if row_hypotheses else None
             ),
         )
         geometry_comparisons += used
