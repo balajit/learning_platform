@@ -1445,6 +1445,28 @@ The `SD05ProductionAdmission` registry must contain an explicit child-position r
 
 All remaining current productions must still have a registry entry and a child-role map. If no semantic role is defined, map nonterminal children to `untyped_child[i]`; such a production can support generic syntax but cannot satisfy a family structural prerequisite. The role-map test must reconstruct the exact ordered child list from each production RHS and reject missing, duplicate or out-of-range child positions. Aliases retain the canonical production's role map only when their RHS and semantic meaning are identical; otherwise they require their own explicit map.
 
+#### 6.5.3.2 Multi-row matrix construction without synthetic row terminals
+
+The current terminal inventory has no row separator or column separator. Do not add a synthetic `@row_separator` or treat whitespace/newline as a source glyph. Construct matrix candidates from existing `RowHypothesis`, `PageLayoutMap`, source-addressed `NotationToken` intervals and the fixed-point joint graph.
+
+For each eligible `RowHypothesis`:
+1. Require `owner_scope="single_owner"`, one canonical owner path for every member, one page and one coordinate space. Cross-owner rows remain page-layout context only.
+2. Resolve member observations to exact ordered tokens through source-address IDs; sort by the line's writing direction and provider source order. Preserve all token IDs and exact gaps/bounds.
+3. For a row with n ordered tokens, enumerate every contiguous partition into k≥2 candidate cells by choosing cut positions among the n−1 inter-token boundaries. Each cut is a candidate, not a semantic separator. Record the measured gap, source order, line/frame and region refs. Generate partitions lazily in lexicographic cut-index order; do not materialize the (2^{n-1}-1) partition set.
+4. For each cell interval, issue a geometry-component parse request with role `array_entry`; use the exact token interval and existing Earley grammar. A cell with no complete parse remains an unresolved cell hypothesis, not an empty cell.
+5. Group two or more ordered row hypotheses only when they share canonical owner/page/coordinate scope and are supported by existing region/row/column references. Preserve overlapping groupings as alternatives. Do not require identical page-region IDs.
+6. Combine row partition alternatives only when every row has the same k cell slots. Create `matrix` hypotheses with direct row children; each row contains ordered `cell[r,c]` child hypotheses. Retain per-column x-interval overlap, center/edge displacement, row baseline spacing, enclosure evidence and LOS/blocked evidence as measurements, not hard numeric cutoffs.
+7. The `sd07.array_membership` validator requires at least two rows, at least two cells per row, a consistent column count, complete source coverage of each cell, same owner and no duplicated direct token ownership. If row counts differ, retain a ragged `array` hypothesis and mark `matrix` unsupported/ambiguous; never pad missing cells.
+8. A common enclosing delimiter is strong structural evidence but not mandatory for every native matrix. Without enclosure, a matrix remains a candidate until independent row/column membership evidence and a qualified policy establish the structure. Two aligned equations are not automatically a matrix.
+
+**Bound:** count every cut-set partition, row-group combination and cell parse request before construction against the existing page-level geometry comparison, structural tuple and 128-request budgets. If a limit is reached, retain emitted matrix/array hypotheses, record the frontier, and prohibit unique acceptance. The worst-case partition count is exponential; no unbounded Cartesian product is allowed.
+
+**Worked 2×3 example:** row 1 tokens `a b c`, row 2 tokens `d e f`. Enumerate row-1 cuts `{1}`, `{2}`, `{1,2}` and row-2 cuts the same way. Pair only equal cell counts:
+- `{1,2}` + `{1,2}` yields 3 columns and six cell parse requests.
+- `{1}` + `{1}` yields 2 columns and four cell parse requests.
+- `{2}` + `{2}` yields 2 columns and four cell parse requests.
+All three are retained until column alignment, delimiter, grammar and semantic evidence adjudicate them. If the request budget permits only five requests, the 2×3 candidate is incomplete and cannot be selected as unique.
+
 ## 7. Phased implementation and release gates
 
 | Phase | Work | Exit gate |
