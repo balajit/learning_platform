@@ -6,7 +6,7 @@ The baseline is generated and integrity checked. Do not edit its files or place 
 
 ## G03 — bounded geometry
 
-**Design complete — bounded M2 scope.**\n\nLatest G03 contract commit: `d0aa0d78fcaab3f7ffba37902b3a3186abbc02b1`. Latest adversarial review commit: `84e47be42b892f303b83b9cab19af240a9bf11f4`.
+**Design complete — bounded M2 scope.**\n\nLatest G03 contract commit: `77449a1e4e8817117f380c7c97889f4e853cdb1c`. Latest adversarial review commit: `84e47be42b892f303b83b9cab19af240a9bf11f4`.
 
 | Artifact | Purpose |
 |---|---|
