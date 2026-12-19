@@ -39,7 +39,7 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
 
 
 CANDIDATE_PRODUCER = "notation_candidates"
-CANDIDATE_RULE_VERSION = "1.12"
+CANDIDATE_RULE_VERSION = "1.13"
 TOKEN_RULE_VERSION = "1.7"
 
 LexicalKind = Literal[
@@ -1318,27 +1318,63 @@ def build_notation_candidate_set(
             if complete_root_node_id is not None
             and item.get("root_node_id") == complete_root_node_id
         }
-        complete_root_alternative_count = (
-            len(cast(list[dict[str, object]], complete_root.get("alternatives", [])))
-            if complete_root is not None else 0
-        )
+
+        def parse_tree_signature(node: object) -> tuple[object, ...]:
+            """Compare projected syntax, not packed-forest derivation counts.
+
+            Transparent Content wrappers and grammar-profile provenance may
+            produce multiple SPPF derivations for the same projected syntax.
+            Preserve their provenance in the artifact, but do not call that
+            semantic ambiguity unless the projected trees differ.
+            """
+            if not isinstance(node, dict):
+                return ("invalid-node",)
+            attributes = node.get("attributes", {})
+            structural_attributes = (
+                tuple(sorted(
+                    (str(key), json.dumps(value, sort_keys=True, ensure_ascii=False))
+                    for key, value in attributes.items()
+                    if key not in {"profile_id", "profile_ids"}
+                ))
+                if isinstance(attributes, dict) else ()
+            )
+            children = node.get("children", [])
+            return (
+                node.get("kind"),
+                node.get("production_id"),
+                tuple(node.get("token_ids", [])),
+                structural_attributes,
+                tuple(parse_tree_signature(child) for child in children),
+            )
+
+        complete_signatures_by_span: dict[
+            frozenset[str], set[tuple[object, ...]]
+        ] = defaultdict(set)
+        for alternative in parse_alternatives:
+            if (
+                complete_root_node_id is not None
+                and alternative.get("root_node_id") == complete_root_node_id
+            ):
+                span = frozenset(cast(list[str], alternative["token_ids"]))
+                complete_signatures_by_span[span].add(
+                    parse_tree_signature(alternative.get("root"))
+                )
+
         # Nested recognized spans are compositional structure, not competing
         # interpretations (for example, an equation root containing an additive
         # expression). Only overlapping, incomparable spans conflict. Equal-span
-        # alternatives are checked separately below.
+        # alternatives conflict only when their projected syntax trees differ;
+        # multiple packed derivations of the same tree retain provenance without
+        # downgrading the candidate to ambiguous.
         ambiguous_parse = any(
             left.intersection(right)
             and not left.issubset(right)
             and not right.issubset(left)
             for left in parse_spans for right in parse_spans if left != right
         ) or any(
-            sum(
-                1 for item in parse_alternatives
-                if item.get("root_node_id") == complete_root_node_id
-                and frozenset(cast(list[str], item["token_ids"])) == span
-            ) > 1
-            for span in parse_spans
-        ) or complete_root_alternative_count > 1
+            len(signatures) > 1
+            for signatures in complete_signatures_by_span.values()
+        )
         # A single isolated lexical atom is not a complete mathematical
         # expression. Preserve it as a neutral operand candidate so M3 can
         # combine independently sourced numerator/bar/denominator evidence.
@@ -1349,6 +1385,17 @@ def build_notation_candidate_set(
                 and _has_kind(item, "number_candidate", "single_symbol_candidate")
                 and not _has_kind(item, "unit_candidate")
             )
+        )
+        significant_token_ids = {
+            item.token_id for item in line_tokens if not item.text.isspace()
+        }
+        # A complete primary parse for one atom is lexical operand evidence,
+        # not a complete mathematical expression. M3 may combine independently
+        # sourced operands with its own structural evidence (for example, a bar).
+        operand_only = (
+            bool(lexical_operand_candidate_token_ids)
+            and significant_token_ids
+            == set(lexical_operand_candidate_token_ids)
         )
         complete_grammar_coverage = _has_complete_grammar_coverage(
             line_tokens, grammar_production_ids, grammar_evidence_token_ids
@@ -1382,6 +1429,8 @@ def build_notation_candidate_set(
             outcome = "resource_limit_exceeded"
         elif ambiguous_parse:
             outcome = "ambiguous"
+        elif operand_only:
+            outcome = "pattern_only"
         elif (
             complete_root is not None
             and complete_grammar_coverage
@@ -1475,6 +1524,8 @@ def build_notation_candidate_set(
             ) if projection_limit_name is not None else (
                 "multiple supported parses overlap; no alternative selected",
             ) if ambiguous_parse else (
+                "isolated lexical operand retained for later structural combination; not promoted to a complete expression",
+            ) if operand_only else (
                 "notation subregion recognized; surrounding owner tokens remain unconsumed",
             ) if outcome == "partially_recognized" else (
                 "compositional grammar recognized with complete token coverage; no page geometry used",
