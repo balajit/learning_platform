@@ -6,7 +6,7 @@ The baseline is generated and integrity checked. Do not edit its files or place 
 
 ## G03 — bounded geometry
 
-**Design complete — bounded M2 scope.**\n\nLatest G03 contract commit: `9e3971258ba18c5f8fc33c2df529a9a2395dd58a`. Latest adversarial review commit: `1adace711c762797f94e032cd432902941235dcc`.
+**Design complete — bounded M2 scope.**\n\nLatest G03 contract commit: `742578a0f9e18222219edce4ddf5ce02dd5b3ebf`. Latest adversarial review commit: `c4b46384dc78dd84b0a5bbe9754d937b1a46e966`.
 
 | Artifact | Purpose |
 |---|---|
@@ -21,4 +21,4 @@ Each amendment identifies baseline block IDs and exact contracts superseded, sou
 
 ## Bounded retrieval
 
-Start with the [G03 entry point](../31-pipeline-v1-p4-stage-4m-m2/gaps/G03-rotation-aware-pair-geometry-local-scale-and-uncertainty.md) and [quad evidence](../31-pipeline-v1-p4-stage-4m-m2/gaps/G03-part-01-affine-and-native-shape-evidence.md). Retrieve shared sections by anchor or source block ID only when needed. Query the JSON manifest programmatically; do not load it into model context. The reviewed implementation baseline is `879bc6dca5546033852727afce9aa798dc057b5a`. No application source files or generated baseline documents were modified.
+Start with the [G03 entry point](../31-pipeline-v1-p4-stage-4m-m2/gaps/G03-rotation-aware-pair-geometry-local-scale-and-uncertainty.md) and [quad evidence](../31-pipeline-v1-p4-stage-4m-m2/gaps/G03-part-01-affine-and-native-shape-evidence.md). Retrieve shared sections by anchor or source block ID only when needed. Query the JSON manifest programmatically; do not load it into model context. The reviewed implementation baseline is `879bc6dca5546033852727afce9aa798dc057b5a`. Numerical examples were independently recalculated. Repository tests were not run because this deliverable changes design documentation only. No application source files or generated baseline documents were modified.
