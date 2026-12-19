@@ -355,6 +355,13 @@ class PageSpatialMap(BaseModel):
             raise ValueError("derived geometry status must reflect its explicit enumeration frontier")
         if len({item.report_id for item in self.enumeration_reports}) != len(self.enumeration_reports):
             raise ValueError("page spatial map enumeration reports must be unique")
+        if any(
+            item.scope_identity != (
+                self.archive_id, self.source_index_sha256, str(self.page_number)
+            )
+            for item in self.enumeration_reports
+        ):
+            raise ValueError("page spatial map enumeration report scope differs from map")
         return self
 
 
