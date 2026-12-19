@@ -20,9 +20,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from learning_platform.models.v1.document import CanonicalDocument, ElementType
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
+    NotationEnumerationLimitError,
+    ObservationCorrespondence,
     PageSpatialMap,
     SpatialObservation,
+    correlate_glyph_observations,
 )
+from learning_platform.models.v1.notation import NotationEnumerationReport
 from learning_platform.pipeline.v1.specialists.page_layout import PageLayoutMap
 
 
@@ -511,6 +515,10 @@ class NotationRelationshipGraph(BaseModel):
     unowned_observation_ids: tuple[str, ...] = ()
     unmeasured_character_ids: tuple[str, ...] = ()
     measurement_dispositions: tuple[ScriptPositionMeasurementDisposition, ...] = ()
+    correspondences: tuple[ObservationCorrespondence, ...] = ()
+    unmatched_rawdict_observation_ids: tuple[str, ...] = ()
+    unmatched_trace_observation_ids: tuple[str, ...] = ()
+    enumeration_reports: tuple[NotationEnumerationReport, ...] = ()
 
     def verify_identity(self) -> bool:
         payload = {
@@ -545,6 +553,16 @@ class NotationRelationshipGraph(BaseModel):
             "measurement_dispositions": [
                 item.model_dump(mode="json")
                 for item in sorted(self.measurement_dispositions, key=lambda value: value.observation_id)
+            ],
+            "correspondences": [
+                item.model_dump(mode="json")
+                for item in sorted(self.correspondences, key=lambda value: value.correspondence_id)
+            ],
+            "unmatched_rawdict_observation_ids": sorted(self.unmatched_rawdict_observation_ids),
+            "unmatched_trace_observation_ids": sorted(self.unmatched_trace_observation_ids),
+            "enumeration_reports": [
+                item.model_dump(mode="json")
+                for item in sorted(self.enumeration_reports, key=lambda value: value.report_id)
             ],
             "producer": self.producer,
             "rule_version": self.rule_version,
@@ -619,6 +637,34 @@ class NotationRelationshipGraph(BaseModel):
                 expected_owner_scope = "single_owner"
             if row.owner_scope != expected_owner_scope:
                 raise ValueError("row hypothesis owner scope differs from member attributions")
+        correspondence_ids = [item.correspondence_id for item in self.correspondences]
+        if len(correspondence_ids) != len(set(correspondence_ids)):
+            raise ValueError("relationship graph contains duplicate correspondence components")
+        correspondence_raw = [
+            value for item in self.correspondences for value in item.rawdict_observation_ids
+        ]
+        correspondence_trace = [
+            value for item in self.correspondences for value in item.trace_observation_ids
+        ]
+        if len(correspondence_raw) != len(set(correspondence_raw)):
+            raise ValueError("RAWDICT observations may belong to only one correspondence component")
+        if len(correspondence_trace) != len(set(correspondence_trace)):
+            raise ValueError("trace observations may belong to only one correspondence component")
+        if set(correspondence_raw) & set(self.unmatched_rawdict_observation_ids):
+            raise ValueError("matched RAWDICT observations cannot also be unmatched")
+        if set(correspondence_trace) & set(self.unmatched_trace_observation_ids):
+            raise ValueError("matched trace observations cannot also be unmatched")
+        if len(set(self.unmatched_rawdict_observation_ids)) != len(self.unmatched_rawdict_observation_ids):
+            raise ValueError("unmatched RAWDICT observation IDs must be unique")
+        if len(set(self.unmatched_trace_observation_ids)) != len(self.unmatched_trace_observation_ids):
+            raise ValueError("unmatched trace observation IDs must be unique")
+        report_ids = [item.report_id for item in self.enumeration_reports]
+        if len(report_ids) != len(set(report_ids)):
+            raise ValueError("relationship graph enumeration reports must be unique")
+        if tuple(sorted(report_ids)) != tuple(sorted(
+            item.report_id for item in self.enumeration_reports
+        )):
+            raise ValueError("relationship graph enumeration reports must be deterministic")
         disposition_ids = [item.observation_id for item in self.measurement_dispositions]
         if len(disposition_ids) != len(set(disposition_ids)):
             raise ValueError("relationship graph contains duplicate measurement dispositions")
@@ -1537,6 +1583,14 @@ def build_notation_relationship_graph(
         for item in layout_map.spatial_elements
     }
 
+    correspondences, unmatched_rawdict_ids, unmatched_trace_ids, correspondence_report = (
+        correlate_glyph_observations(
+            spatial_map,
+            max_candidate_edges=max_candidate_edges,
+            max_geometry_comparisons=max_geometry_comparisons,
+        )
+    )
+
     canonical_owner_paths = _owner_paths(working_document, spatial_map.page_number)
     page_root_paths: dict[str, tuple[NotationOwnerReference, ...]] = {}
     for observation in spatial_map.observations:
@@ -2305,6 +2359,13 @@ def build_notation_relationship_graph(
             item.model_dump(mode="json")
             for item in sorted(unmeasured_reasons.values(), key=lambda value: value.observation_id)
         ],
+        "correspondences": [
+            item.model_dump(mode="json")
+            for item in sorted(correspondences, key=lambda value: value.correspondence_id)
+        ],
+        "unmatched_rawdict_observation_ids": sorted(unmatched_rawdict_ids),
+        "unmatched_trace_observation_ids": sorted(unmatched_trace_ids),
+        "enumeration_reports": [correspondence_report.model_dump(mode="json")],
         "producer": RELATIONSHIP_PRODUCER,
         "rule_version": RELATIONSHIP_RULE_VERSION,
     }
@@ -2337,4 +2398,8 @@ def build_notation_relationship_graph(
         measurement_dispositions=tuple(sorted(
             unmeasured_reasons.values(), key=lambda item: item.observation_id
         )),
+        correspondences=correspondences,
+        unmatched_rawdict_observation_ids=unmatched_rawdict_ids,
+        unmatched_trace_observation_ids=unmatched_trace_ids,
+        enumeration_reports=(correspondence_report,),
     )
