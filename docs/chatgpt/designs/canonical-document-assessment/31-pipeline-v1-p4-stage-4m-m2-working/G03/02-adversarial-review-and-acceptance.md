@@ -321,3 +321,10 @@ Test that changing one character's quad/status/frontier changes the map ID, iden
 **Finding:** the exact owner-line maximum-font cohort is the approved descriptive scale population, but it can contain only a large operator or one correlated glyph run. The graph stage has no semantic operator classification and must not infer one from size/shape.
 
 **Correction:** retain the specified maximum-font cohort and its source IDs; do not invent an operator filter or fallback to another line/page. A singleton/one-run cohort has unavailable dispersion/effective independent sample support. Its median may be retained as descriptive evidence, but no normalized value from a potentially contaminated cohort can qualify a threshold or affect script attachment. The parent contract and acceptance cases now make this fail-closed behavior explicit.
+
+
+### L. Per-character statuses alone do not identify the derivation frontier
+
+**Finding:** marking later characters `not_attempted_budget` is not enough to reconstruct why/where the map stopped, distinguish a complete empty facet from a runtime mismatch, or bind the exact configured cap into the page-map identity. The current `PageSpatialMap` has no derived-geometry coverage fields.
+
+**Correction:** add the bounded coverage fields directly to `PageSpatialMap`: facet status, attempted count, configured limit, first unattempted source locator, frontier digest, bounded reason and explicit archive/current runtime versions. Enforce status invariants in its existing Pydantic validator. The digest helper includes these fields. This preserves one evidence model and leaves P1/P2 facet coverage untouched. The parent contract now defines the exact states and invariants.
