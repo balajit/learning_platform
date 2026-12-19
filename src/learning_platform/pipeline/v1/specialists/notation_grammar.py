@@ -294,6 +294,17 @@ def build_sd05_token_lattice(
                 if kind not in {"identifier", "identifier_adjacent"}
             )
 
+        # A numeral immediately following a unit candidate is not a generic
+        # implicit-product factor. An explicit multiplication/power operator
+        # remains available and can express the corresponding unit operation.
+        if (
+            "number_candidate" in token.kinds
+            and token_index > 0
+            and "unit_candidate" in tokens[token_index - 1].kinds
+            and not token.gap_before
+        ):
+            kinds = tuple(kind for kind in kinds if kind != "number_adjacent")
+
         # A superscript glyph immediately following a unit candidate is not
         # an SD-06 script-attachment seed. V1 has no qualified unit-script
         # semantics here; do not route it through generic script syntax.
