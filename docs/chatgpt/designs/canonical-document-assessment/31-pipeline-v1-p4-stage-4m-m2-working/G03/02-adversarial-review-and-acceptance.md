@@ -202,3 +202,10 @@ Not part of closure: application implementation, runtime fixture qualification, 
 **Finding:** the first frame description required “ordinary-text” quads, but `build_notation_relationship_graph` runs before candidate tokenization and grammar resolution. No semantic ordinary/script classification exists at that stage. Using the largest-font cohort as a proxy would reintroduce the exact baseline contamination problem and make frame orientation depend on typography.
 
 **Correction:** construct the row basis from all valid text-character quads in the exact owner/region/coordinate/writing-mode scope. Sign-aligned edge directions establish orientation; componentwise-median edge lengths establish only a coordinate gauge. Positive rescaling of the normal coordinate cannot change interval-overlap membership. Font-size cohorts remain confined to descriptive local-scale statistics. If the mixed population yields direction residuals outside numerical bounds or competing modes, mark the frame ambiguous; do not filter characters by an unproven semantic role. The parent contract now records the exact frame-origin and frame-ID digest inputs.
+
+
+### J. The current PageSpatialMap has no ID/digest contract
+
+**Finding:** the reviewed `PageSpatialMap` model contains archive/index/page identity and observations, but no `spatial_map_id`, digest field or digest method. Saying “include quads in the PageSpatialMap digest” assumes a contract that does not exist in the pinned code.
+
+**Correction:** add a pure `page_spatial_map_id(spatial_map)` helper in `notation_evidence.py`. Hash canonical JSON of the complete JSON-mode model dump plus an explicit `GLYPH_GEOMETRY_DERIVATION_VERSION`. The model dump naturally binds runtime versions, all per-character statuses/quads and the budget frontier. Use this computed digest for downstream `spatial_map_id` binding; do not add a duplicate evidence model or alter P2 identity. The parent contract now specifies this exact addition.
