@@ -88,3 +88,17 @@ This amendment supersedes G11 source blocks B0089–B0091 and B0094–B0111 only
 **Key decisions:** target grammar 1.19 has 171 exact production entries; Earley parser remains 1.6; materializer becomes 2.0. Replace prefix admission and `allow_single_atom_operands` with exact registry/context admission. Every RHS position is mapped once to a child, token or marker role. SPPF expansion memoizes only complete results by `(node_id, remaining_depth)`; incomplete frontiers remain explicit.
 
 **Remaining gates:** G03 writing-frame row geometry, G06 ScriptOperand runtime, G10 radical hypothesis consumer, G12 joint ambiguity/source accounting, G15 composition and G16 independent qualification. No application source code or tests were changed/run in this documentation-only amendment.
+
+## G12 — joint hypothesis feedback and fixed-point reconstruction
+
+**Design complete — bounded existing-graph joint-solver scope.**  
+This amendment supersedes G12 source block B0019 and continuation blocks B0065–B0068 only where explicitly stated. It closes the missing resolver-feedback loop, all-hypothesis agenda seeding, parse-evidence/hypothesis contracts, deterministic lazy enumeration, three-valued hard constraints, common-projection abstention and fail-closed fixed-point completeness. It does not claim runtime implementation.
+
+| Artifact | Purpose |
+|---|---|
+| [01 — Joint hypothesis feedback and fixed-point contract](G12/01-joint-hypothesis-feedback-contract.md) | Repository findings, model contracts, hard/soft evidence semantics, agenda algorithm, worked examples and implementation sketch |
+| [02 — Adversarial review and acceptance](G12/02-adversarial-review-and-acceptance.md) | Failure attacks, numerical boundary checks, 22 representative test contracts and 20 acceptance criteria |
+
+**Key decisions:** keep the agenda inside reconstruct_notation_jointly; keep resolve_notation_candidates pure. Feed accumulated typed geometry-parse evidence back into the resolver. Seed from all eligible candidate/ambiguous hypotheses, not only accepted structures. Request identity includes parent roles, admission context, policy and producer versions. Lazy enumeration plus the 128-request bound proves a maximum of 129 resolver passes. Unknown hard constraints remain unresolved; incomplete frontiers prohibit uniqueness.
+
+**Remaining gates:** G03 geometry, G05 owner attribution, G06 ScriptOperand, G08 direct ownership/acyclicity, G09/G10 marker hypotheses, G11 grammar admission/role maps, shared family policy, G15 composition and G16 independent qualification. No application source code or tests were changed/run in this documentation-only amendment.
