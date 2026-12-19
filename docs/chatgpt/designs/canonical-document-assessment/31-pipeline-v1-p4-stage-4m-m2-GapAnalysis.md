@@ -462,6 +462,16 @@ Implement the calibration tool as a deterministic, interpretable threshold searc
 Do not use the threshold to remove candidates from enumeration. The threshold acts only after the full bounded candidate set exists.
 
 **Selection:** the policy manifest must declare false-positive cost, false-negative cost, ambiguity cost, minimum positive/negative sample counts, maximum false-positive rate, minimum recall/precision target and confidence level before the development search. Select the deterministic candidate minimizing `C_FP*FP + C_FN*FN + C_A*AMBIGUOUS` subject to the predeclared rate/recall/precision constraints. Tie-break by lower false-positive count, then higher recall, then narrower acceptance interval, then lexicographic threshold values. If no candidate meets every constraint, emit no qualified threshold. Do not invent cost/target/sample-count values in code; the policy owner must approve them in the manifest.
+Implement the offline runner as `scripts/qualify_notation_policy.py` using the same pure feature/evaluator functions from `specialists/notation_policy.py`. CLI contract:
+```text
+uv run python scripts/qualify_notation_policy.py \
+  --dataset-manifest PATH \
+  --labels PATH \
+  --policy-template PATH \
+  --output-report PATH \
+  --output-policy PATH
+```
+The dataset manifest freezes source document IDs, page/P1/P2/source-reference digests, construct family, ordered font profiles, provider/capture versions, feature schema, and document-level train/development/holdout assignment. The labels file contains source-bound reviewer decisions and adjudication IDs. The policy template contains approved costs, constraints, minimum counts and confidence level. The runner always writes a report; it writes a qualified policy only when every held-out constraint passes. If it fails, `--output-policy` is not created and the report records why. The current M2-03 provisional packet is rejected by input validation because it lacks accepted semantic labels/owner paths; it cannot be passed through with an override flag.
 
 **Held-out check:** evaluate the selected rule once on source documents excluded from training/development. Compute precision/recall/F1, false-positive/false-negative/ambiguity rates and document-cluster bootstrap confidence intervals. If any predeclared target fails or the confidence interval crosses the unacceptable bound, mark the family rule `not_qualified`; do not retune on the held-out set. A new policy version and new holdout are required after any change.
 
