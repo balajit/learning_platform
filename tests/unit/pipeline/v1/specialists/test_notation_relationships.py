@@ -3735,9 +3735,21 @@ def test_g03_glyph_local_pair_measurements_are_bounded_and_source_derived(
     assert all(item.complete for item in graph.enumeration_reports)
     frame_ids = {item.frame_id for item in graph.writing_frames if item.status == "available"}
     assert frame_ids
+    assert all(
+        frame.condition_number is not None
+        and frame.relative_numeric_error_bound is not None
+        and frame.relative_numeric_error_bound < 1.0
+        and frame.absolute_numeric_error_bound is not None
+        for frame in graph.writing_frames if frame.status == "available"
+    )
     assert any(
         item.common_writing_frame_id in frame_ids
         for item in graph.script_positions
+    )
+    assert all(
+        group.normal_min_error_bound >= 0
+        and group.normal_max_error_bound >= 0
+        for row in graph.row_hypotheses for group in row.interval_groups
     )
     local_pairs = [
         item for item in graph.page_geometry_candidates
