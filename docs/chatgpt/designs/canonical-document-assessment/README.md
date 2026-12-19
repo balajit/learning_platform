@@ -2,7 +2,11 @@
 
 **Status:** Pipeline V1 architecture and implementation plan  
 **Source inspection branch:** intg/main_with_content_model  
-**Scope:** New PDF-to-CanonicalDocument pipeline only. No production migration is required. Existing `pipeline/document/` remains untouched until V1 is fully validated.
+**Scope:** New PDF-to-CanonicalDocument pipeline only. No production migration is required.
+
+## Current M2 G03 design amendment
+
+The immutable decomposed Stage 4M-M2 corpus is indexed [here](31-pipeline-v1-p4-stage-4m-m2/README.md). The active, independently evolving G03 contract and adversarial review are maintained in the [G03 working design](31-pipeline-v1-p4-stage-4m-m2-working/README.md); do not edit the generated baseline blocks. Existing `pipeline/document/` remains untouched until V1 is fully validated.
 
 ## Purpose
 
