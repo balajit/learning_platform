@@ -2336,7 +2336,7 @@ def build_notation_relationship_graph(
     candidates: list[NotationRelationshipCandidate] = []
     page_geometry_candidates: list[PageGeometryCandidate] = []
     row_hypotheses: list[RowHypothesis] = []
-    geometry_comparisons = 0
+    geometry_comparisons = correspondence_report.attempted_count
     # Provider sequence is a source-order relation, not a geometric one. Keep
     # it independent of coordinate-frame and glyph-geometry qualification so
     # an unmeasured character cannot silently disappear between two neighbors.
