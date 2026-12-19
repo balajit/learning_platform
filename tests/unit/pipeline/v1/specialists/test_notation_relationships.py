@@ -1425,10 +1425,12 @@ def test_relationship_candidate_limit_fails_without_returning_partial_graph(
     document = _document_with_owners(archive, one_owner=True)
     layout_map = build_page_layout_map(spatial_map)
 
-    with pytest.raises(ValueError, match="no partial graph was returned"):
+    with pytest.raises(NotationEnumerationLimitError) as captured:
         build_notation_relationship_graph(
             spatial_map, document, layout_map=layout_map, max_candidate_edges=1
         )
+    assert captured.value.report.complete is False
+    assert captured.value.report.reason_code == "candidate_edge_budget_exhausted"
 
 
 def test_layout_map_must_match_exact_spatial_observation_inventory(
