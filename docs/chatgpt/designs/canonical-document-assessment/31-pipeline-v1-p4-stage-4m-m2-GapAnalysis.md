@@ -564,6 +564,24 @@ Verified: `_nearest_projection_pairs` visits neighboring primary-axis center gro
 
 **Adversarial tests:** a farther script candidate behind a nearer unrelated token; a non-nearest accent/base pair; two competing fraction bars with the farther bar structurally valid; radical index/radicand candidates with intervening glyphs; a full pair universe at exactly 1,000,000 comparisons and one over; a candidate-edge overflow; and optimized predicate-specific enumerators compared to brute-force exact sets. Assert non-nearest alternatives survive and all budget exits are incomplete/fail-closed as specified.
 
+##### 5.6.5.1 Generic owner-scoped pair measurement keys
+
+Keep the existing frozen `NotationRelationshipCandidate` shape and add `relationship_kind="owner_scoped_geometry_pair"`. Its `measurements: dict[str,float]` uses only these stable numeric keys when measurable (suffix defines unit):
+- `along_offset_pt`, `normal_offset_pt`: signed target-center minus source-center in the source writing frame.
+- `along_gap_pt`, `normal_gap_pt`: nonnegative projected interval separation; zero when intervals overlap.
+- `source_width_pt`, `source_height_pt`, `target_width_pt`, `target_height_pt`.
+- `width_ratio_target_over_source`, `height_ratio_target_over_source`.
+- `center_distance_pt`, `angle_delta_rad`.
+- `bounds_overlap_x_ratio`, `bounds_overlap_y_ratio`; `quad_overlap_ratio` only when both glyph quads exist.
+- `source_order_delta`, `provider_line_delta`.
+- `source_font_size_pt`, `target_font_size_pt`.
+- `source_local_scale_pt`, `target_local_scale_pt`, `normal_offset_over_source_scale`, `normal_offset_over_target_scale`, `along_gap_over_source_scale`, `along_gap_over_target_scale`.
+- `stroke_width_pt`, `path_length_pt`, `endpoint_gap_pt` only for vector-shape pairs.
+
+`measurement_labels` contains a nonempty unit/meaning label for every emitted measurement key (e.g. `along_offset_pt: "signed target-source offset in source line frame"`). Missing required features are omitted from `measurements` and reported as unavailable by the family policy/evaluation record; never substitute zero. Non-applicable features are not emitted. Every numeric value must be finite. No candidate score, probability or accept/reject label is stored in the relationship graph.
+
+The generic pair uses `candidate_basis="non_line_of_sight_geometry"`, exact `owner_path`, non-null `coordinate_space`, and starts with `visibility="not_evaluated"`. Visibility is a separate observation, not a pair-generation filter. Its `candidate_id` is a deterministic digest of page, coordinate space, owner path, ordered endpoint IDs, relationship kind and relationship rule version. Reverse-directed candidates have distinct IDs and preserve source/target role order.
+
 #### 5.6.6 Geometry-seeded parse request enumeration
 
 `_geometry_seed_specs` currently builds and sorts the complete spec list before `reconstruct_notation_jointly` enforces 128 requests and 64 tokens/request. Refactor it into a deterministic iterator over the existing and newly completed source families: script attachment/base candidates; fraction-bar to all same-owner numerator/denominator candidates; radical-sign/index/radicand candidates; accent-shape to simple/composite base candidates; large-operator glyph to lower-limit/upper-limit/body/differential candidates; page-geometry and owner relationships; row hypotheses and matrix row/cell partitions; array/system membership candidates; and all prior fraction/script resolution hypotheses. Preserve source-family priority and stable tie-breakers; no family may be omitted because another family has a nearer candidate. The consumer:
