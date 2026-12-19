@@ -69,9 +69,33 @@ from learning_platform.pipeline.v1.specialists.notation_candidates import (
     build_notation_candidate_set,
 )
 from learning_platform.pipeline.v1.specialists.notation_resolver import (
-    resolve_notation_candidates,
+    resolve_notation_candidates as _resolve_notation_candidates,
 )
-from learning_platform.pipeline.v1.specialists.notation_reconstruction import reconstruct_notation_jointly
+from learning_platform.pipeline.v1.specialists.notation_reconstruction import (
+    reconstruct_notation_jointly as _reconstruct_notation_jointly,
+)
+
+
+def _policy_inputs(spatial_map, relationship_graph):
+    manifest = default_notation_policy_manifest()
+    context = build_notation_policy_context(spatial_map, relationship_graph, manifest)
+    return context, manifest
+
+
+def resolve_notation_candidates(spatial_map, relationship_graph, candidate_set):
+    context, manifest = _policy_inputs(spatial_map, relationship_graph)
+    return _resolve_notation_candidates(
+        spatial_map, relationship_graph, candidate_set,
+        policy_context=context, policy_manifest=manifest,
+    )
+
+
+def reconstruct_notation_jointly(spatial_map, relationship_graph, candidate_set, resolution_result, **kwargs):
+    context, manifest = _policy_inputs(spatial_map, relationship_graph)
+    return _reconstruct_notation_jointly(
+        spatial_map, relationship_graph, candidate_set, resolution_result,
+        policy_context=context, policy_manifest=manifest, **kwargs,
+    )
 
 
 def _limits() -> ProcessingLimits:
