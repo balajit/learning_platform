@@ -1,9 +1,9 @@
 # Wave 0 — G01/G02/G04/G06/G08 contract reconciliation
 
 **Status:** Contract freeze complete; application implementation remains Wave 1+ work.  
-**Repository:** \`balajit/learning_platform\`  
-**Branch:** \`feat/dev_canonical_model_impl_p4\`  
-**Reviewed head:** \`f58ecdc765ac69ffbad1c1b835f2af3c6c1c3969\`  
+**Repository:** `balajit/learning_platform`  
+**Branch:** `feat/dev_canonical_model_impl_p4`  
+**Reviewed head:** `f58ecdc765ac69ffbad1c1b835f2af3c6c1c3969`  
 **Scope:** G01, G02, G04, G06 and G08 only.  
 **Parent plan:** [Final G01–G12 dependency-ordered implementation plan](FINAL-REVIEW-G01-G12-IMPLEMENTATION-PLAN.md)
 
@@ -11,7 +11,7 @@
 
 Wave 0 is documentation-only. It closes the cross-gap contracts needed to implement the evidence pipeline without duplicate models or competing authorities. It does not implement runtime behavior, change historical baselines, reopen G03/G05/G07/G11, qualify M1-B, or claim empirical recognition readiness.
 
-The decomposed baseline under \`31-pipeline-v1-p4-stage-4m-m2/\` is immutable. This amendment is authoritative for the reconciliation decisions below and supersedes only conflicting or ambiguous interpretations in the listed source blocks. Unchanged baseline clauses remain binding. Existing working amendments remain authoritative within their own scope:
+The decomposed baseline under `31-pipeline-v1-p4-stage-4m-m2/` is immutable. This amendment is authoritative for the reconciliation decisions below and supersedes only conflicting or ambiguous interpretations in the listed source blocks. Unchanged baseline clauses remain binding. Existing working amendments remain authoritative within their own scope:
 
 - G03 owns derived glyph geometry, coordinate frames, scale and uncertainty.
 - G05 owns region membership, canonical owner scope and region-coverage semantics.
@@ -21,25 +21,25 @@ The decomposed baseline under \`31-pipeline-v1-p4-stage-4m-m2/\` is immutable. T
 
 Relevant baseline contracts: G01 B0007; G02 B0008–B0009; G04 B0011; G06 B0013 and B0099; G08 B0015 and B0103; shared contracts B0055–B0056 and B0060–B0062; integration contracts B0070–B0071. The exact source blocks remain accessible from the [immutable design index](../31-pipeline-v1-p4-stage-4m-m2/README.md).
 
-The implementation plan's reviewed head is its historical review input, not the current branch head. Wave 0 inspected the branch at \`f58ecdc765ac69ffbad1c1b835f2af3c6c1c3969\`; do not silently treat the plan's earlier reviewed-head field as the Wave 0 review commit.
+The implementation plan's reviewed head is its historical review input, not the current branch head. Wave 0 inspected the branch at `f58ecdc765ac69ffbad1c1b835f2af3c6c1c3969`; do not silently treat the plan's earlier reviewed-head field as the Wave 0 review commit.
 
 ## 2. G01 — preserve exact native quadrilateral evidence
 
 ### Authority and output
 
-Extend the existing \`build_page_spatial_map\` path in \`specialists/notation_evidence.py\`. Do not change P1 capture, P2 source identities, archive bytes, capture profile v6, or add a capture worker/facet.
+Extend the existing `build_page_spatial_map` path in `specialists/notation_evidence.py`. Do not change P1 capture, P2 source identities, archive bytes, capture profile v6, or add a capture worker/facet.
 
-Introduce one private normalizer, \`_provider_quad_points\`, used by both \`_drawing_component_points\` and \`_drawing_component_bounds\`. For a provider primitive of kind \`qu\`, it accepts exactly one of:
+Introduce one private normalizer, `_provider_quad_points`, used by both `_drawing_component_points` and `_drawing_component_bounds`. For a provider primitive of kind `qu`, it accepts exactly one of:
 
-1. A PyMuPDF Quad-like object exposing \`ul\`, \`ur\`, \`ll\`, \`lr\`; or
+1. A PyMuPDF Quad-like object exposing `ul`, `ur`, `ll`, `lr`; or
 2. A four-point sequence already in that exact order.
 
-Each corner must normalize through the existing finite-number/origin validation to a finite \`(x, y)\` pair. The canonical order is always \`(ul, ur, ll, lr)\`; never sort corners by x/y, infer a missing corner, or reorder by winding. Reject malformed, non-finite, incomplete or ambiguous representations as unavailable geometry while retaining the source-addressed drawing observation.
+Each corner must normalize through the existing finite-number/origin validation to a finite `(x, y)` pair. The canonical order is always `(ul, ur, ll, lr)`; never sort corners by x/y, infer a missing corner, or reorder by winding. Reject malformed, non-finite, incomplete or ambiguous representations as unavailable geometry while retaining the source-addressed drawing observation.
 
 The same normalized four points are authoritative for both outputs:
 
-- \`attributes["provider_component_points"]\` stores all four ordered points.
-- \`SpatialObservation.bounds\` is the AABB computed from those same four points.
+- `attributes["provider_component_points"]` stores all four ordered points.
+- `SpatialObservation.bounds` is the AABB computed from those same four points.
 
 This single-normalization rule prevents points and bounds from describing different geometry. Do not derive quadrilateral points from its AABB. Keep line endpoints and cubic control points unchanged; cubic bounds remain the conservative control-point envelope, not a tight curve bound. Rectangle handling remains bounds-based.
 
@@ -55,7 +55,7 @@ Test both accepted provider representations; exact corner order; rotated/skewed 
 
 ### Sole lexical authority
 
-RAWDICT \`text_character.text\` remains the only lexical input to the existing notation tokenizer. \`text_trace_character\` is supporting glyph/geometry evidence only. Correspondence never merges P2 identities, rewrites RAWDICT text, changes RAWDICT source ranges, or turns a font-local glyph ID into Unicode.
+RAWDICT `text_character.text` remains the only lexical input to the existing notation tokenizer. `text_trace_character` is supporting glyph/geometry evidence only. Correspondence never merges P2 identities, rewrites RAWDICT text, changes RAWDICT source ranges, or turns a font-local glyph ID into Unicode.
 
 The broad G02 summary's references to font resources, paint order and normalized candidates are constrained by the detailed G02.1 rules below:
 
@@ -67,15 +67,15 @@ The broad G02 summary's references to font resources, paint order and normalized
 
 ### Records and ownership
 
-Define frozen \`ObservationCorrespondenceAlternative\` and \`ObservationCorrespondence\` in \`specialists/notation_evidence.py\`. Attach the sorted correspondence tuple plus sorted graph-level unmatched RAWDICT and trace observation IDs to the existing \`NotationRelationshipGraph\`. The graph is the sole owner of correspondence grouping and unmatched accounting; do not add a second correspondence registry to the candidate set.
+Define frozen `ObservationCorrespondenceAlternative` and `ObservationCorrespondence` in `specialists/notation_evidence.py`. Attach the sorted correspondence tuple plus sorted graph-level unmatched RAWDICT and trace observation IDs to the existing `NotationRelationshipGraph`. The graph is the sole owner of correspondence grouping and unmatched accounting; do not add a second correspondence registry to the candidate set.
 
-An alternative contains nonempty sorted RAWDICT and trace observation-ID tuples, ordered unique \`match_basis\` values drawn only from \`exact_font_name\`, \`exact_origin\`, \`exact_text_sequence\`, \`exact_bounds_union\`, \`same_coordinate_space\`, and a correspondence rule version.
+An alternative contains nonempty sorted RAWDICT and trace observation-ID tuples, ordered unique `match_basis` values drawn only from `exact_font_name`, `exact_origin`, `exact_text_sequence`, `exact_bounds_union`, `same_coordinate_space`, and a correspondence rule version.
 
-A correspondence is one connected component of competing alternatives and carries archive ID, source-index digest, page number, sorted endpoint unions, sorted exact alternatives, cardinality, disposition, reason codes and rule version. Cardinality is derived from the number of RAWDICT and trace endpoints represented by its alternatives. Disposition is \`unique_exact_candidate\` iff the component contains exactly one alternative; two or more alternatives means \`ambiguous\`. Unmatched observations are not correspondence records.
+A correspondence is one connected component of competing alternatives and carries archive ID, source-index digest, page number, sorted endpoint unions, sorted exact alternatives, cardinality, disposition, reason codes and rule version. Cardinality is derived from the number of RAWDICT and trace endpoints represented by its alternatives. Disposition is `unique_exact_candidate` iff the component contains exactly one alternative; two or more alternatives means `ambiguous`. Unmatched observations are not correspondence records.
 
 ### Exact candidate predicates
 
-- One-to-one: same page, same coordinate space, exact raw font-name equality, exact finite origin equality and exact text equality. Bounds are retained as evidence and may be recorded in \`match_basis\` when exactly equal; bounds do not replace any required predicate.
+- One-to-one: same page, same coordinate space, exact raw font-name equality, exact finite origin equality and exact text equality. Bounds are retained as evidence and may be recorded in `match_basis` when exactly equal; bounds do not replace any required predicate.
 - RAWDICT one-to-many: one RAWDICT character containing multiple codepoints may match a contiguous trace-character run in one trace span only when concatenated text equals the RAWDICT text exactly, first trace origin equals RAWDICT origin exactly, font and coordinate space match exactly, and the AABB union of trace bounds equals the RAWDICT bounds exactly.
 - RAWDICT many-to-one: contiguous RAWDICT characters in one exact source span may match one trace character only when concatenated text and bounds union equal the trace text and bounds exactly, with the same exact font, origin and coordinate-space predicates.
 - Runs never cross page, trace span, RAWDICT span, owner or coordinate-space boundaries. Empty trace text is ineligible. Stop extending a run when its codepoint length exceeds the target.
@@ -85,17 +85,17 @@ Do not choose a maximum matching. Build every eligible exact alternative, connec
 
 ### Determinism, unmatched sets and bounded publication
 
-Trace \`source_order=(trace_index, char_index)\` is used only to enumerate contiguous runs inside one trace span; it is never compared to RAWDICT source order. Determinism means invariant output for permutations of in-memory observation iteration while the P2 locators/source identities remain fixed. Re-capturing a reordered provider collection changes its archived source identity and is not required to preserve old IDs.
+Trace `source_order=(trace_index, char_index)` is used only to enumerate contiguous runs inside one trace span; it is never compared to RAWDICT source order. Determinism means invariant output for permutations of in-memory observation iteration while the P2 locators/source identities remain fixed. Re-capturing a reordered provider collection changes its archived source identity and is not required to preserve old IDs.
 
 Derive alternative and component IDs from archive/index/page identity, exact endpoint IDs, sorted alternative IDs, match basis and rule version. Sort all serialized collections before digesting. Graph-level unmatched ID tuples are the exact complements of correspondence endpoint unions on each stream.
 
-Charge correspondence comparisons, emitted alternatives and components to the existing shared relationship-graph budgets: \`max_geometry_comparisons=1_000_000\` and \`max_candidate_edges=100_000\`. Do not create a second correspondence budget. Charge before evaluation/allocation. If either limit is exhausted, raise the single typed \`NotationEnumerationLimitError\` (defined in \`specialists/notation_evidence.py\` and carrying the shared report model) with the complete report and publish no partial relationship graph, correspondence tuple or unmatched accounting. Only the established vertical-slice resource-limit adapter may translate that expected limit into its partial outcome, with no published partial graph and no mutation of the existing document/source state; integrity/programming errors propagate.
+Charge correspondence comparisons, emitted alternatives and components to the existing shared relationship-graph budgets: `max_geometry_comparisons=1_000_000` and `max_candidate_edges=100_000`. Do not create a second correspondence budget. Charge before evaluation/allocation. If either limit is exhausted, raise the single typed `NotationEnumerationLimitError` (defined in `specialists/notation_evidence.py` and carrying the shared report model) with the complete report and publish no partial relationship graph, correspondence tuple or unmatched accounting. Only the established vertical-slice resource-limit adapter may translate that expected limit into its partial outcome, with no published partial graph and no mutation of the existing document/source state; integrity/programming errors propagate.
 
 ### Consumer contract
 
-The candidate-set builder may attach sorted correspondence IDs to tokens as supporting provenance. Those IDs participate in candidate-set identity but are excluded from \`token_id\`; token identity remains based on exact RAWDICT text and source observations. Tokenization and source ranges remain RAWDICT-derived.
+The candidate-set builder may attach sorted correspondence IDs to tokens as supporting provenance. Those IDs participate in candidate-set identity but are excluded from `token_id`; token identity remains based on exact RAWDICT text and source observations. Tokenization and source ranges remain RAWDICT-derived.
 
-Resolver font/size/glyph measurements may read trace attributes only through exact trace IDs in a correspondence component with disposition \`unique_exact_candidate\`. Ambiguous and unmatched components provide no trace-derived lexical or font prior. With no correspondence, the RAWDICT-only path remains valid. No correspondence is a required prerequisite for syntax tokenization.
+Resolver font/size/glyph measurements may read trace attributes only through exact trace IDs in a correspondence component with disposition `unique_exact_candidate`. Ambiguous and unmatched components provide no trace-derived lexical or font prior. With no correspondence, the RAWDICT-only path remains valid. No correspondence is a required prerequisite for syntax tokenization.
 
 ### Acceptance
 
@@ -103,9 +103,9 @@ Cover exact one-to-one; ligature one-to-many; inverse many-to-one; duplicate/ove
 
 ## 4. G04 — unavailable metrics are a policy input, not a subsystem
 
-Do not add \`FontMetricProfile\`, \`MetricProvenance\`, TFM/OpenType MATH loaders, font downloads, embedded-font extraction, or a new processing stage. Captured trace font name, size and flags are weak profile evidence only; they do not prove binary font identity or metric compatibility.
+Do not add `FontMetricProfile`, `MetricProvenance`, TFM/OpenType MATH loaders, font downloads, embedded-font extraction, or a new processing stage. Captured trace font name, size and flags are weak profile evidence only; they do not prove binary font identity or metric compatibility.
 
-If an exact embedded font resource and digest are not already available through an existing source contract, metric evidence is explicitly unavailable. A missing or unverified font identity resolves through the mandatory, immutable, explicitly constructed default \`EffectiveMathPolicy\` profile. This is a policy default, not a fabricated font metric profile or numeric metric value. Do not silently construct a policy inside a later stage or use a mutable global fallback.
+If an exact embedded font resource and digest are not already available through an existing source contract, metric evidence is explicitly unavailable. A missing or unverified font identity resolves through the mandatory, immutable, explicitly constructed default `EffectiveMathPolicy` profile. This is a policy default, not a fabricated font metric profile or numeric metric value. Do not silently construct a policy inside a later stage or use a mutable global fallback.
 
 **Policy integration clarification:** the inspected branch currently has no `NotationPolicyContext` or `EffectiveMathPolicy` implementation in the notation modules. This is a Wave 1 policy-contract implementation gap, not a reason to build a font subsystem. Implement the approved pure policy helper at the existing notation boundary: construct one immutable `NotationPolicyContext` from the existing `PageSpatialMap`, policy-independent `NotationRelationshipGraph` and digest-verified policy manifest. The relationship graph remains policy-independent and is not mutated with policy state. Resolve candidate-specific `EffectiveMathPolicy` values from that context, then pass the same context/digest to resolver and joint reconstruction. The default family profile is explicit manifest data, not a silent fallback. Bind the policy digest into dependent policy adjudication/result identities; do not add it to the policy-independent graph identity.
 
@@ -119,7 +119,7 @@ Missing metrics, Type3 fonts, unsupported MATH tables, same-named subset fonts w
 
 ### Candidate universe and semantics
 
-Extend the existing \`_neutral_script_attachment_candidates\`, \`_script_decisions\` and existing neutral candidate records. Do not add a ScriptGroupingPolicy, a second geometry model or a separate qualification subsystem.
+Extend the existing `_neutral_script_attachment_candidates`, `_script_decisions` and existing neutral candidate records. Do not add a ScriptGroupingPolicy, a second geometry model or a separate qualification subsystem.
 
 The candidate universe is source-addressed tokens on one physical page, archive/index identity, exact canonical owner path and compatible coordinate space, connected only through existing bounded source-order/relationship evidence. Enumerate every bounded plausible base/group alternative in that universe: left and right bases; upper and lower roles; pre-, post- and paired script slots; composite and parent-script bases; same-size scripts; and multi-token contiguous groups. Preserve overlapping alternatives. Geometry may add measurements, uncertainty, ordering and diagnostic ranking; it cannot remove a candidate merely because it misses an unqualified coordinate threshold.
 
@@ -127,9 +127,9 @@ G03 owns derived quads, common writing frames and uncertainty. G06 consumes thos
 
 ### M1-B is a hard non-promotion boundary
 
-The legacy \`0.5\` coordinate-unit tolerance is diagnostic/baseline-only. It must not gate candidate inclusion, same-level grouping, nested-base eligibility or semantic attachment. It may be retained only in a frozen baseline comparison fixture and explicitly labelled unqualified.
+The legacy `0.5` coordinate-unit tolerance is diagnostic/baseline-only. It must not gate candidate inclusion, same-level grouping, nested-base eligibility or semantic attachment. It may be retained only in a frozen baseline comparison fixture and explicitly labelled unqualified.
 
-Geometry-only raised/lowered position cannot accept or reject a base attachment, determine exponent/index/charge/isotope semantics, or establish a unique base while M1-B remains deferred. Exact explicit \`^\`/\`_\` syntax or an exact homogeneous Unicode superscript/subscript lexical role may establish the vertical role. Even then, attachment is accepted only if source-order grammar plus exact owner-scoped structural prerequisites identify one unambiguous base without relying on M1-B geometry. Otherwise preserve all alternatives and return ambiguous/unresolved. Native superscript flags are corroboration only.
+Geometry-only raised/lowered position cannot accept or reject a base attachment, determine exponent/index/charge/isotope semantics, or establish a unique base while M1-B remains deferred. Exact explicit `^`/`_` syntax or an exact homogeneous Unicode superscript/subscript lexical role may establish the vertical role. Even then, attachment is accepted only if source-order grammar plus exact owner-scoped structural prerequisites identify one unambiguous base without relying on M1-B geometry. Otherwise preserve all alternatives and return ambiguous/unresolved. Native superscript flags are corroboration only.
 
 G06 produces neutral attachment/base alternatives; it does not choose a semantic role or decide whether a script is pre/post/both. G11's exact production and RHS role map determine the requested ScriptOperand/list role. The G11 ScriptOperand is role-only and is not a standalone structure root.
 
@@ -139,7 +139,7 @@ The existing cap is **256 emitted base alternatives per script-token group** (on
 
 Retain the first 256 deterministically emitted alternatives. On discovery of a 257th eligible alternative, do not allocate it; record an exact frontier containing the script-group identity, last examined candidate key and next unprocessed candidate key/reason. Mark that attachment enumeration incomplete and prohibit uniqueness/acceptance. Do not erase the 256 emitted alternatives or return them as complete. Add sorted `enumeration_report_ids` to the affected `NeutralScriptAttachmentCandidate`; the owning `NotationResolutionResult` retains the referenced reports. A truncated attachment has disposition `unresolved`, even when its retained prefix contains one or more alternatives. A cap is not evidence that no further base exists.
 
-This resolves the baseline implementation defect: the current resolver checks \`len(base_groups) > 256\` after candidate construction and clears the emitted candidates on overflow. The amended contract requires pre-allocation charging and retained partial output plus an explicit frontier.
+This resolves the baseline implementation defect: the current resolver checks `len(base_groups) > 256` after candidate construction and clears the emitted candidates on overflow. The amended contract requires pre-allocation charging and retained partial output plus an explicit frontier.
 
 ### Acceptance
 
@@ -151,10 +151,10 @@ Cover same-size scripts; nested/parent scripts; left/right and pre/post/both slo
 
 Implement the existing design's records in their assigned locations:
 
-- \`CandidateClaimCoverage\` in \`models/v1/notation.py\`, shared by evidence and resolver layers.
-- \`NotationStructureHypothesis\`, \`NotationDirectComponentReference\`, \`NotationComponentRoleAssignment\`, \`NotationMarkerRoleReference\` and the immutable \`STRUCTURE_KIND_SCHEMAS\` registry in \`specialists/notation_resolver.py\`.
-- Registry version: \`notation-structure-kinds-v1\`.
-- One private \`_validate_structure_ownership\` validator in \`notation_resolver.py\`; it is pure with respect to source graph inputs and returns a frozen \`StructureOwnershipValidationResult\` from that module. The result fields are \`hypothesis_id\`, \`disposition\` (\`valid\`, \`invalid\`, \`incomplete\`), derived \`recursive_source_token_ids\`, sorted \`violations\` and sorted \`reason_codes\`. Each \`StructureOwnershipViolation\` carries \`code\`, \`hypothesis_id\`, optional \`component_role\`, optional \`reference_id\` and optional \`related_hypothesis_id\`. Use finite codes: \`schema_mismatch\`, \`role_cardinality_violation\`, \`disallowed_child_kind\`, \`duplicate_direct_reference\`, \`duplicate_direct_token_owner\`, \`multiple_child_parents\`, \`leaf_overlap\`, \`owner_mismatch\`, \`coordinate_mismatch\`, \`claim_coverage_incomplete\`, \`active_cycle\`, \`missing_child\` and \`enumeration_incomplete\`. Schema/identity/ownership contradictions are \`invalid\`; cycle, missing child or incomplete enumeration is \`incomplete\`; valid requires complete traversal and no violations. If both invalid and incomplete findings exist, invalid takes precedence while retaining every violation/reason.
+- `CandidateClaimCoverage` in `models/v1/notation.py`, shared by evidence and resolver layers.
+- `NotationStructureHypothesis`, `NotationDirectComponentReference`, `NotationComponentRoleAssignment`, `NotationMarkerRoleReference` and the immutable `STRUCTURE_KIND_SCHEMAS` registry in `specialists/notation_resolver.py`.
+- Registry version: `notation-structure-kinds-v1`.
+- One private `_validate_structure_ownership` validator in `notation_resolver.py`; it is pure with respect to source graph inputs and returns a frozen `StructureOwnershipValidationResult` from that module. The result fields are `hypothesis_id`, `disposition` (`valid`, `invalid`, `incomplete`), derived `recursive_source_token_ids`, sorted `violations` and sorted `reason_codes`. Each `StructureOwnershipViolation` carries `code`, `hypothesis_id`, optional `component_role`, optional `reference_id` and optional `related_hypothesis_id`. Use finite codes: `schema_mismatch`, `role_cardinality_violation`, `disallowed_child_kind`, `duplicate_direct_reference`, `duplicate_direct_token_owner`, `multiple_child_parents`, `leaf_overlap`, `owner_mismatch`, `coordinate_mismatch`, `claim_coverage_incomplete`, `active_cycle`, `missing_child` and `enumeration_incomplete`. Schema/identity/ownership contradictions are `invalid`; cycle, missing child or incomplete enumeration is `incomplete`; valid requires complete traversal and no violations. If both invalid and incomplete findings exist, invalid takes precedence while retaining every violation/reason.
 
 Do not add parallel StructureComponentReference, StructureContainmentConstraint, ownership graph or second resolver. The direct-component reference tuple is the authoritative ownership ledger for consuming token/child components. Role assignments retain candidate/adjudication alternatives. For an accepted token/child assignment, the tuple `(component_id, component_kind, role, ordinal)` must resolve to exactly one direct-component reference `(reference_id, reference_kind, role, ordinal)`; token maps to `reference_kind="token"`, child hypothesis maps to `reference_kind="child_hypothesis"`. A marker-bundle assignment resolves instead to the exact ordered marker-role references in its bundle and never creates a direct consuming edge. An ambiguous/unresolved role assignment is not a consuming ownership edge and cannot produce an accepted projection.
 
@@ -166,7 +166,7 @@ A direct token reference consumes exactly that token and carries its complete so
 
 A child structure has exactly one consuming direct parent within a selected interpretation. A source token leaf has exactly one consuming ownership edge within that interpretation: either a direct token-component reference or a consuming text-marker reference. Containment is acyclic. A child may be nested under an ancestor without creating a direct ownership conflict between the ancestor and descendant leaves.
 
-Example: outer fraction numerator directly references inner fraction; inner fraction directly owns numerator token \`a\` and denominator token \`b\`; outer fraction directly owns denominator token \`c\`. The outer recursive leaf set is \`{a,b,c}\`, but its direct token set is only \`{c}\`. This is valid. The inner fraction does not directly conflict with the outer fraction over \`a\` or \`b\`.
+Example: outer fraction numerator directly references inner fraction; inner fraction directly owns numerator token `a` and denominator token `b`; outer fraction directly owns denominator token `c`. The outer recursive leaf set is `{a,b,c}`, but its direct token set is only `{c}`. This is valid. The inner fraction does not directly conflict with the outer fraction over `a` or `b`.
 
 Two incomparable structures that directly claim the same token, two direct roles in one structure that claim the same token, a child with two consuming parents, partial leaf overlap, or a cycle is invalid/ambiguous under the typed validator. Competing hypotheses may share leaves because they belong to alternative interpretations; they cannot both be selected into one interpretation when their direct ownership conflicts. Do not choose a winner by shortest span or input order.
 
@@ -180,7 +180,7 @@ Every child must match archive ID, source-index digest, page and coordinate-spac
 
 Missing child references, active cycles, incomplete child enumeration or exhausted budgets propagate typed incomplete status. They are never interpreted as an absent child or proof of uniqueness. Schema/identity contradictions are invalid evidence; missing/unqualified prerequisites are unknown/unresolved, not violated. Alternative interpretations may share source leaves; direct ownership is evaluated within each interpretation.
 
-The existing \`ResolvedNotationStructure.component_token_ids\`, where still consumed by existing projections, is a derived recursive-coverage projection only. It is not a direct ownership authority and must not be used to reintroduce global token-set exclusivity. Replace the current \`_resolve_fraction_component_exclusivity\` token-overlap rule with \`_validate_structure_ownership\`; retain legal ancestor/descendant containment and reject incomparable direct conflicts. No parallel legacy validator or dual authority.
+The existing `ResolvedNotationStructure.component_token_ids`, where still consumed by existing projections, is a derived recursive-coverage projection only. It is not a direct ownership authority and must not be used to reintroduce global token-set exclusivity. Replace the current `_resolve_fraction_component_exclusivity` token-overlap rule with `_validate_structure_ownership`; retain legal ancestor/descendant containment and reject incomparable direct conflicts. No parallel legacy validator or dual authority.
 
 ### Acceptance
 
@@ -190,8 +190,8 @@ Cover nested fractions in both directions; outer/inner fraction worked example; 
 
 The contract direction is:
 
-1. Existing P1/P2 archive and source index → G01 \`PageSpatialMap\` with exact native observation preservation, including ordered qu points.
-2. G01 \`PageSpatialMap\` → G02 correspondence records in the existing \`NotationRelationshipGraph\`; unmatched streams remain explicit.
+1. Existing P1/P2 archive and source index → G01 `PageSpatialMap` with exact native observation preservation, including ordered qu points.
+2. G01 `PageSpatialMap` → G02 correspondence records in the existing `NotationRelationshipGraph`; unmatched streams remain explicit.
 3. G02 graph → existing candidate-set tokenizer. RAWDICT text creates tokens; unique correspondence IDs are supporting provenance only.
 4. G02 correspondence + G03 derived geometry → resolver measurements. Trace attributes are consumed only through unique exact correspondence.
 5. G04 explicit immutable default policy/unavailable metrics → policy evaluation; it is non-blocking and cannot fabricate geometry or semantic evidence.
