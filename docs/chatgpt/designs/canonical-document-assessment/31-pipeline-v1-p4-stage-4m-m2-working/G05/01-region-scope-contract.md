@@ -19,6 +19,23 @@ The repository already has the right primitives. G05 is not a request for anothe
 
 The actual gap is therefore **loss of region/row provenance and incomplete coverage accounting**, not absence of a page-layout map and not permission to cross owners.
 
+## Repository anchors inspected
+
+All source links are pinned to the reviewed implementation commit, not the moving branch:
+
+- [Page-layout region candidates and membership validation](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/page_layout.py#L60-L172)
+- [Page-layout traversal and accounting invariants](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/page_layout.py#L210-L287)
+- [PageLayoutMap membership and traversal validation](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/page_layout.py#L380-L520)
+- [Scope qualification, region references, row hypotheses and graph invariants](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_relationships.py#L111-L671)
+- [Owner-path resolution and row-hypothesis generation](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_relationships.py#L682-L1445)
+- [Relationship graph construction and scope qualification](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_relationships.py#L1447-L2341)
+- [Geometry-seeded parse request contract](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_reconstruction.py#L60-L110)
+- [Joint graph construction](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_reconstruction.py#L737-L1100)
+- [Geometry seed enumeration and bounded request materialization](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_reconstruction.py#L1561-L2085)
+- [Joint graph node model and identity](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/models/v1/notation.py#L110-L240)
+- [Unresolved traversal is context, not a notation gate](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/tests/unit/pipeline/v1/specialists/test_notation_relationships.py#L1325-L1365)
+- [Page-layout overlap, partial geometry and traversal fixtures](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/tests/unit/pipeline/v1/specialists/test_page_layout.py#L421-L751)
+
 ## 2. Binding semantics
 
 ### 2.1 Four different concepts — do not collapse them
@@ -56,21 +73,27 @@ A multi-line expression or matrix may span several rows and page-layout regions 
 
 All additions below are to existing models. Do not introduce a parallel region model.
 
-### 3.1 Preserve each row member's region memberships
+### 3.1 Preserve the complete observation-to-region relation
 
-Extend `RowHypothesis` with:
+Extend `NotationRelationshipGraph` with the complete page-local membership relation:
 
 ```python
-member_page_regions: tuple[
+observation_page_regions: tuple[
     tuple[str, NotationPageRegionReference], ...
 ] = ()
 ```
 
-Each pair is `(member_observation_id, region_reference)`. It is sorted by `(member_observation_id, region_candidate_id)`; duplicate pairs are invalid; every member ID must belong to `member_observation_ids`. One member may have several references. Retain the reference's traversal index and column IDs. A member with no region has no pair; do not fabricate a region ID.
+Each pair is `(observation_id, region_reference)`. It is sorted by `(observation_id, region_candidate_id)`; duplicate pairs are invalid; each observation ID must exist in `owner_attributions`. One observation may have several references. Retain each reference's traversal index and column IDs. An observation with no region has no pair; do not fabricate a region ID. Include this relation in graph identity and validate it against the `layout_region_references` derived from every `PageLayoutMap.spatial_element`.
 
-Populate this field in `_row_hypotheses_for_group` from the already-built `layout_region_references` mapping. Include it in the row-hypothesis identity digest. Update graph validation to check pair uniqueness, member membership, region-reference uniqueness per member and deterministic ordering.
+Extend `RowHypothesis` with:
 
-The existing relationship and page-geometry candidates already carry endpoint region references; do not duplicate or replace those fields.
+```python
+page_region_candidate_ids: tuple[str, ...] = ()
+```
+
+This is the sorted unique union of region IDs for all row members. The graph validator recomputes it from `observation_page_regions` and rejects mismatches. The full per-observation references remain in `NotationRelationshipGraph.observation_page_regions`; do not duplicate bulky metadata inside every row.
+
+Populate the graph relation in `build_notation_relationship_graph` by flattening the existing `layout_region_references` mapping. Populate each row's region-ID union from its member observations. Include both additions in their respective identity payloads. The existing relationship and page-geometry candidates continue carrying endpoint references; validate those references against the graph-level membership relation rather than replacing them.
 
 ### 3.2 Carry context into parse requests and joint nodes
 
@@ -108,6 +131,7 @@ Reasons are stable, sorted reason codes, not prose. The builder derives them fro
 - `traversal_partial` or `traversal_unresolved` when traversal is partial/unresolved;
 - `layout_observation_unavailable` when page layout reports unavailable observations;
 - `unassigned_native_text` and/or `unassigned_native_drawing` when a source-addressed native text character or drawing component has no page-region membership;
+- `image_only_content_unsupported` when a page-region candidate contains a source-addressed image observation but no source-addressed native `text_character` observation in that same region. An image region with native text in the same region is not image-only; image pixels are never treated as text.
 - `region_geometry_incomplete` when a relevant region candidate has partial, unavailable or conflicting-coordinate-space geometry;
 - `region_hypothesis_budget_exhausted` when the existing geometry-request or joint-graph budget leaves candidates unprocessed;
 - `image_only_content_unsupported` when image-only content is present under the binding no-OCR scope.
@@ -131,10 +155,10 @@ No stage is added.
 At the beginning of `_geometry_seed_specs`, build deterministic indexes:
 
 - `owner_by_observation` from graph owner attributions;
-- `region_refs_by_observation` from both endpoints of `NotationRelationshipCandidate`, both endpoints of `PageGeometryCandidate`, and `RowHypothesis.member_page_regions`;
+- `region_refs_by_observation` from the complete `NotationRelationshipGraph.observation_page_regions` relation;
 - `row_ids_by_observation` from all row-hypothesis memberships.
 
-For each observation, retain all unique `NotationPageRegionReference` values keyed by `(region_candidate_id, traversal_index, column_candidate_ids)`; never overwrite one membership with another. Sort all index outputs before identity calculation.
+The graph-level relation is authoritative for the complete inventory. Cross-check endpoint references on `NotationRelationshipCandidate` and `PageGeometryCandidate` against it; a mismatch is invalid graph provenance, not a reason to silently union or choose one side. For each observation, retain all unique `NotationPageRegionReference` values keyed by `(region_candidate_id, traversal_index, column_candidate_ids)`; never overwrite one membership with another. Sort all index outputs before identity calculation.
 
 ### 4.2 Enrich each existing geometry seed
 
@@ -213,8 +237,8 @@ Expected: no combined request or joint node. Each owner can retain its own local
 
 ## 7. Implementation order
 
-1. Extend `RowHypothesis` with per-member region references and include them in identity/validation.
-2. Populate row references from `layout_region_references` in `build_notation_relationship_graph`.
+1. Add the complete `observation_page_regions` relation to `NotationRelationshipGraph` and `page_region_candidate_ids` to `RowHypothesis`; bind both into identity/validation.
+2. Populate the graph-level relation and each row's region-ID union from `layout_region_references` in `build_notation_relationship_graph`.
 3. Add the separate region-coverage disposition/reason codes to `NotationScopeQualification`; preserve the existing global-resolution semantics.
 4. Enrich `_geometry_seed_specs` with observation→region and observation→row indexes, strict owner/coordinate checks, and provenance-aware deduplication.
 5. Extend `GeometrySeededParseRequest` and `NotationJointGraphNode`; bind all new fields into their identity payloads.

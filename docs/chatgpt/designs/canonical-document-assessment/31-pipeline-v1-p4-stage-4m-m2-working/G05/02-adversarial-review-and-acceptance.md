@@ -86,6 +86,9 @@ def _region_provenance_indexes(
             )
             bucket[key] = value
 
+    for observation_id, reference in graph.observation_page_regions:
+        retain(observation_id, (reference,))
+
     for edge in graph.candidates:
         retain(edge.source_observation_id, edge.source_page_regions)
         retain(edge.target_observation_id, edge.target_page_regions)
@@ -95,8 +98,7 @@ def _region_provenance_indexes(
         retain(edge.target_observation_id, edge.target_page_regions)
 
     for row in graph.row_hypotheses:
-        for observation_id, reference in row.member_page_regions:
-            retain(observation_id, (reference,))
+        for observation_id in row.member_observation_ids:
             rows.setdefault(observation_id, set()).add(row.hypothesis_id)
 
     frozen_refs = {
