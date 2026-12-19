@@ -1322,7 +1322,7 @@ Do not create a second page-layout map or a new region-detection pipeline. Exten
 
 #### 6.5.3.1 Exact recursive grammar additions for same-line arrays and systems
 
-Add the following six nonempty productions to `notation_earley.py`. They reuse the existing `@comma`, `@open_paren`, `@close_paren`, `@open_bracket`, `@close_bracket`, `@open_brace`, `@close_brace` and existing `Expression`/`Relation` nonterminals. No new lexical terminal is introduced.
+Add the following eight nonempty productions to `notation_earley.py`. They reuse the existing `@comma`, `@open_paren`, `@close_paren`, `@open_bracket`, `@close_bracket`, `@open_brace`, `@close_brace` and existing `Expression`/`Relation` nonterminals. No new lexical terminal is introduced.
 
 ```python
 GrammarProduction(
