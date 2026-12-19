@@ -1319,17 +1319,37 @@ def build_notation_candidate_set(
             and item.get("root_node_id") == complete_root_node_id
         }
 
+        token_text_by_id = {item.token_id: item.text for item in line_tokens}
+
         def parse_tree_signature(node: object) -> tuple[object, ...]:
             """Compare projected syntax, not packed-forest derivation counts.
 
             Transparent Content wrappers and grammar-profile provenance may
             produce multiple SPPF derivations for the same projected syntax.
-            Preserve their provenance in the artifact, but do not call that
-            semantic ambiguity unless the projected trees differ.
+            A generic binary-relation derivation using an equality operator is
+            the same syntax as the more specific equation derivation; retain
+            both production IDs as provenance but normalize their AST identity.
             """
             if not isinstance(node, dict):
                 return ("invalid-node",)
             attributes = node.get("attributes", {})
+            production_id = node.get("production_id")
+            node_token_ids = tuple(node.get("token_ids", []))
+            relation_operators = {
+                token_text_by_id[token_id]
+                for token_id in node_token_ids
+                if token_id in token_text_by_id
+                and token_text_by_id[token_id] in {
+                    "=", "≡", "≈", "≠", "<", ">", "≤", "≥",
+                    "∈", "∉", "⊂", "⊆", "⊃", "⊇", "∝", "∼",
+                }
+            }
+            if (
+                production_id == "sd05.relation.binary.v1"
+                and len(relation_operators) == 1
+                and relation_operators.issubset({"=", "≡", "≈"})
+            ):
+                production_id = "sd05.equation.equality.v1"
             structural_attributes = (
                 tuple(sorted(
                     (str(key), json.dumps(value, sort_keys=True, ensure_ascii=False))
@@ -1341,8 +1361,8 @@ def build_notation_candidate_set(
             children = node.get("children", [])
             return (
                 node.get("kind"),
-                node.get("production_id"),
-                tuple(node.get("token_ids", [])),
+                production_id,
+                node_token_ids,
                 structural_attributes,
                 tuple(parse_tree_signature(child) for child in children),
             )
