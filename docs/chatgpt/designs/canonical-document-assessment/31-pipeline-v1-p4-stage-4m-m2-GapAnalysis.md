@@ -551,7 +551,7 @@ Verified: `_nearest_projection_pairs` visits neighboring primary-axis center gro
 
 #### 5.6.6 Geometry-seeded parse request enumeration
 
-`_geometry_seed_specs` currently builds and sorts the complete spec list before `reconstruct_notation_jointly` enforces 128 requests and 64 tokens/request. Refactor it into a deterministic iterator over the existing source families (resolved fractions/scripts, script attachment candidates, page-geometry candidates, owner relationships, row hypotheses, fraction-bar operand projections), preserving the current priority order and stable tie-breakers. The consumer:
+`_geometry_seed_specs` currently builds and sorts the complete spec list before `reconstruct_notation_jointly` enforces 128 requests and 64 tokens/request. Refactor it into a deterministic iterator over the existing and newly completed source families: script attachment/base candidates; fraction-bar to all same-owner numerator/denominator candidates; radical-sign/index/radicand candidates; accent-shape to simple/composite base candidates; large-operator glyph to lower-limit/upper-limit/body/differential candidates; page-geometry and owner relationships; row hypotheses and matrix row/cell partitions; array/system membership candidates; and all prior fraction/script resolution hypotheses. Preserve source-family priority and stable tie-breakers; no family may be omitted because another family has a nearer candidate. The consumer:
 - checks request budget before constructing request identity or invoking the parser;
 - records oversized requests as `skipped_oversize` with token count and source IDs;
 - records all not-yet-visited source family cursors in a frontier digest when 128 is reached;
