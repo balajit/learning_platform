@@ -559,6 +559,7 @@ def build_notation_policy_context(
             "owner_path": [item.model_dump(mode="json") for item in owner_path],
             "block_index": block, "line_index": line, "coordinate_space": space,
             "writing_mode": mode, "writing_direction": list(direction),
+            "writing_frame_id": frame_id,
             "exact_raw_font_face_key": font, "font_profile_id": profile,
             "feature_schema_version": schema, "scale_kind": scale,
             "source_observation_ids": sorted(ids),
