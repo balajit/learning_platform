@@ -686,7 +686,7 @@ There are two independent policy dimensions. `structure_family_id` is the mathem
 - archive ID, source-index digest, page number, canonical owner path;
 - outcome/status using the existing `NotationArtifactStatus` vocabulary;
 - exact source text and P2 `source_references` (including required marker/shape references; no parser token IDs);
-- optional compact `NotationAlternativeSummary` entries containing alternative-group ID, alternative count, domain (mathematics/physics/chemistry/unspecified), opaque sorted `structure_family_ids` and `font_profile_ids`, outcome and ambiguity reason codes only—no raw font names, metrics, AST nodes, grammar production IDs, parse roots or candidate graph;
+- optional compact `NotationAlternativeSummary` entries containing alternative-group ID, alternative count, domain (mathematics/physics/chemistry/unspecified), opaque sorted `structure_family_ids` and role-ordered `font_profile_ids`, outcome and ambiguity reason codes only—no raw font names, metrics, AST nodes, grammar production IDs, parse roots or candidate graph;
 - `NotationProjection` (plain text/LaTeX/MathML, renderer/version, projection status);
 - compact `NotationLayoutOutcome` (display/inline/unknown, line grouping, alignment, label and continuation statuses; unknown when SD-09 evidence is absent);
 - policy ID/digest and qualification status as opaque audit provenance;
