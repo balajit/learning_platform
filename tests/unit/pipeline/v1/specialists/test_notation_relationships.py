@@ -3794,3 +3794,149 @@ def test_g04_policy_context_is_immutable_and_missing_font_metrics_are_unavailabl
     assert measured.metric_evidence_status == "unavailable"
 
 
+
+
+def test_g02_retains_ligature_one_to_many_and_many_to_one_alternatives(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map = _captured_map(tmp_path)
+    observations = list(spatial_map.observations)
+    raw = next(item for item in observations if item.kind == "text_character")
+    trace = sorted(
+        (item for item in observations if item.kind == "text_trace_character"),
+        key=lambda item: (item.locator.p2_identity_key, item.source_order),
+    )
+    trace_pair = next(
+        (left, right)
+        for left, right in zip(trace, trace[1:])
+        if left.locator.p2_identity_key == right.locator.p2_identity_key
+        and left.locator.nested_path[0] == right.locator.nested_path[0]
+        and right.source_order[1] == left.source_order[1] + 1
+        and left.origin is not None and right.bounds is not None
+        and left.bounds is not None
+    )
+    left, right = trace_pair
+    trace_font = left.attributes.get("font")
+    assert isinstance(trace_font, str)
+    union = (
+        min(left.bounds[0], right.bounds[0]),
+        min(left.bounds[1], right.bounds[1]),
+        max(left.bounds[2], right.bounds[2]),
+        max(left.bounds[3], right.bounds[3]),
+    )
+    raw_ligature = raw.model_copy(update={
+        "text": "fi",
+        "origin": left.origin,
+        "bounds": union,
+        "coordinate_space": left.coordinate_space,
+        "attributes": {**raw.attributes, "rawdict_font_name": trace_font},
+    })
+    replacements = {
+        raw.observation_id: raw_ligature,
+        left.observation_id: left.model_copy(update={"text": "f"}),
+        right.observation_id: right.model_copy(update={"text": "i"}),
+    }
+    one_to_many_map = spatial_map.model_copy(update={
+        "observations": tuple(replacements.get(item.observation_id, item) for item in observations)
+    })
+    one_to_many = correlate_glyph_observations(one_to_many_map)[0]
+    assert any(
+        item.cardinality == "one_to_many"
+        and item.rawdict_observation_ids == (raw.observation_id,)
+        and set(item.trace_observation_ids) == {left.observation_id, right.observation_id}
+        for item in one_to_many
+    )
+
+    raw_characters = sorted(
+        (item for item in observations if item.kind == "text_character"),
+        key=lambda item: (item.source_address_id or "", item.source_order),
+    )
+    raw_pair = next(
+        (first, second)
+        for first, second in zip(raw_characters, raw_characters[1:])
+        if first.source_address_id == second.source_address_id
+        and first.source_order[:3] == second.source_order[:3]
+        and second.source_order[-1] == first.source_order[-1] + 1
+        and first.origin is not None and second.bounds is not None
+        and first.bounds is not None
+    )
+    first, second = raw_pair
+    raw_font = raw.attributes.get("rawdict_font_name")
+    if not isinstance(raw_font, str):
+        raw_font = trace_font
+    raw_union = (
+        min(first.bounds[0], second.bounds[0]),
+        min(first.bounds[1], second.bounds[1]),
+        max(first.bounds[2], second.bounds[2]),
+        max(first.bounds[3], second.bounds[3]),
+    )
+    trace_ligature = left.model_copy(update={
+        "text": "fi",
+        "origin": first.origin,
+        "bounds": raw_union,
+        "coordinate_space": first.coordinate_space,
+        "attributes": {**left.attributes, "font": raw_font},
+    })
+    many_to_one_replacements = {
+        first.observation_id: first.model_copy(update={
+            "text": "f",
+            "attributes": {**first.attributes, "rawdict_font_name": raw_font},
+        }),
+        second.observation_id: second.model_copy(update={
+            "text": "i",
+            "attributes": {**second.attributes, "rawdict_font_name": raw_font},
+        }),
+        left.observation_id: trace_ligature,
+    }
+    many_to_one_map = spatial_map.model_copy(update={
+        "observations": tuple(
+            many_to_one_replacements.get(item.observation_id, item)
+            for item in observations
+        )
+    })
+    many_to_one = correlate_glyph_observations(many_to_one_map)[0]
+    assert any(
+        item.cardinality == "many_to_one"
+        and set(item.rawdict_observation_ids) == {first.observation_id, second.observation_id}
+        and item.trace_observation_ids == (left.observation_id,)
+        for item in many_to_one
+    )
+
+
+def test_g02_preserves_competing_exact_alternatives_without_selecting_a_winner(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map = _captured_map(tmp_path)
+    observations = list(spatial_map.observations)
+    raw = next(item for item in observations if item.kind == "text_character")
+    raw_font = raw.attributes.get("rawdict_font_name")
+    assert isinstance(raw_font, str)
+    trace = [
+        item for item in observations if item.kind == "text_trace_character"
+    ][:2]
+    assert len(trace) == 2
+    replacements = {
+        item.observation_id: item.model_copy(update={
+            "text": raw.text,
+            "origin": raw.origin,
+            "bounds": raw.bounds,
+            "coordinate_space": raw.coordinate_space,
+            "attributes": {**item.attributes, "font": raw_font},
+        })
+        for item in trace
+    }
+    ambiguous_map = spatial_map.model_copy(update={
+        "observations": tuple(replacements.get(item.observation_id, item) for item in observations)
+    })
+    correspondences = correlate_glyph_observations(ambiguous_map)[0]
+    ambiguous = next(
+        item for item in correspondences
+        if raw.observation_id in item.rawdict_observation_ids
+        and set(trace_item.observation_id for trace_item in trace).issubset(
+            set(item.trace_observation_ids)
+        )
+    )
+    assert ambiguous.disposition == "ambiguous"
+    assert len(ambiguous.alternatives) >= 2
+
+
