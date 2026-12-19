@@ -205,43 +205,39 @@ No proposed empirical cutoff is approved by this review. Qualification requires 
 
 Nearest attachment, shortest-span selection, display/inline limits, bold vector, upright unit, automatic trailing differential and stripping highlights are nonnumeric policies that also require qualification. Reject irreversible use. Highlight removal/deskew must be derived render variants with original evidence retained. Any future threshold introduced in code requires a corresponding qualification record; do not replace one magic constant with several undocumented constants.
 
-## 6. Revised architecture and contracts
+## 6. Updated architecture — existing components, native PDF only
+
+This is a component dependency view, not a verified runtime call sequence. All named functions/classes in the diagram are existing repository symbols; the final specialist integration edge requires verification and completion (G15).
 
 ```mermaid
 flowchart TD
- P1[P1 immutable capture] --> P2[P2 source index and spatial map]
- P2 --> R[Region admission and scope]
- R --> N[Native evidence and pair geometry]
- R --> V[Vector rule and shape hypotheses]
- R --> O[Optional math recognizer]
- N --> F[Source-addressed evidence fusion]
- V --> F
- O --> F
- F --> G[Existing relationship graph and neutral candidates]
- G --> L[Existing token lattice and geometry seeds]
- L --> E[Bounded Earley and SPPF]
- G --> J[Existing joint reconstruction]
- E --> J
- C[Source-addressed domain context] --> J
- J --> A[NotationArtifact and alternative interpretations]
- A --> Q[Existing EquationPayload adapter]
- Q --> D[Canonical composition]
+ P1["PyMuPDFPageCaptureWorker"] --> P2["build_page_spatial_map / PageSpatialMap"]
+ P2 --> G["build_notation_relationship_graph / NotationRelationshipGraph"]
+ G --> C["build_notation_candidate_set / NotationCandidateSet"]
+ C --> E["BoundedEarleyParser"]
+ G --> R["resolve_notation_candidates / NotationResolutionResult"]
+ C --> R
+ E --> J["reconstruct_notation_jointly"]
+ R --> J
+ J --> A["equation_payload_from_notation_artifact / EquationPayload"]
+ A -. G15 integration .-> D["CanonicalDocumentBuilder"]
 ```
 
-Logical boundaries: capture reports observations, not semantics; region admission reports scope and coverage; geometry reports measurements and hypotheses; parser reports grammatical derivations; joint reconstruction evaluates compatibility and ambiguity; canonical composition persists supported projections and unresolved alternatives. No stage may silently upgrade the evidence quality of an upstream stage. The OCR path is optional and must not block native processing. SLT and semantic AST are views of the same interpretation graph, with source references retained.
+| Existing module | Existing contract to extend | Work |
+|---|---|---|
+| capture/pymupdf/page_capture.py | PyMuPDFPageCaptureWorker | G01: enrich capture only where needed |
+| specialists/notation_evidence.py | build_page_spatial_map, SpatialObservation, PageSpatialMap | G02: evidence correlation and lexical fidelity |
+| specialists/notation_relationships.py | build_notation_relationship_graph, ScriptPositionEvidence, NotationRelationshipCandidate, NotationScopeQualification | G03–G07: pair geometry, scope and rule hypotheses |
+| specialists/notation_resolver.py | resolve_notation_candidates, _neutral_script_attachment_candidates, _script_decisions, _fraction_decisions, _resolve_fraction_component_exclusivity, ResolvedNotationStructure | G06–G10: attachment, ownership, nested structures |
+| specialists/notation_candidates.py | build_notation_candidate_set, NotationCandidateSet, NotationLexicalAlternative | G02/G11: preserve alternatives |
+| specialists/notation_grammar.py | existing grammar productions | G11: extend coverage |
+| specialists/notation_earley.py | BoundedEarleyParser | retain; change only for demonstrated defects |
+| specialists/notation_reconstruction.py | reconstruct_notation_jointly, _build_geometry_parse_roots, _build_joint_graph, JointNotationReconstructionResult, equation_payload_from_notation_artifact | G11–G12/G15: joint constraints and existing payload adapter |
+| specialists/registry.py | SpecialistRegistry, SpecialistRunner | G15: verify and complete existing specialist integration |
+| models/v1/notation.py | existing notation artifact and interpretation contracts | extend only when existing fields cannot represent required evidence |
+| existing tests, source oracle and CI | existing qualification infrastructure | G16: baseline and regression qualification |
 
-Proposed minimal API shapes (illustrative, adapt to existing Pydantic contracts rather than duplicate them):
-
-```python
-measure_attachment_pair(base, attached, frame, scale_evidence) -> PairGeometryEvidence
-build_rule_geometry_candidates(spatial_map, scope) -> tuple[RuleGeometryEvidence, ...]
-validate_structure_ownership(structures, interpretation_id) -> tuple[NotationConstraint, ...]
-recognize_notation_region(request: MathRecognitionRequest) -> MathRecognitionResult
-fuse_notation_evidence(spatial_map, derived_observations) -> EvidenceFusionResult
-compose_notation_artifact(artifact, working_document, builder) -> CompositionResult
-```
-
-`PairGeometryEvidence` must include base/attached source IDs, frame ID, signed displacement and interval, horizontal/vertical scale provenance, bbox kind, normalized interval or unavailable, measurement status, policy version and qualification status. `EvidenceFusionResult` and `CompositionResult` are proposed return contracts; reuse equivalent existing types if available. New IDs must be deterministic over canonicalized inputs and rule/profile versions; validate foreign references and source identity. Avoid parallel persisted copies of token or graph data. Existing versioned artifact schema changes require serialization and consumer contract tests.
+No new pipeline, source index, region processing stage, evidence fusion stage, parser, authoritative tree or composition framework is approved. G04 optional metrics are helper evidence within existing components, not a new stage. G05 scope belongs in existing relationship graph and layout contracts. G07 rule evidence belongs in existing graph/resolver. G13–G14 are excluded. Proposed symbols elsewhere in this document are illustrative, not approved additions: first demonstrate an existing contract cannot be extended safely, then document the concrete defect, alternatives, and minimal change. Verify actual callers and signatures before implementation; do not infer orchestration from the diagram. Preserve existing source identity and ambiguity contracts.
 
 ## 7. Phased implementation and release gates
 
@@ -254,7 +250,7 @@ compose_notation_artifact(artifact, working_document, builder) -> CompositionRes
 | M2-E native integration | G15, G16 | end-to-end native PDF canonical composition qualified, including partial/ambiguous results and replay |
 | Excluded (owner decision) | G13–G14 and multimodal expansion of G05/G09/G16 | Not an M2 deliverable or release gate |
 
-These are proposed subphase labels, not a redefinition of the repository's approved M2/M3 milestone contracts. Reconcile with documents 28–30 before scheduling. Native integration can be developed in parallel behind the existing specialist boundary but must not be declared qualified until upstream contracts pass. Multimodal release is independent of native release and requires its own gates. Do not defer provenance design until after OCR implementation.
+These are proposed subphase labels, not a redefinition of the repository's approved M2/M3 milestone contracts. Reconcile with documents 28–30 before scheduling. Native integration can be developed in parallel behind the existing specialist boundary but must not be declared qualified until upstream contracts pass. OCR expansion is excluded by the binding scope decision.
 
 ## 8. Decision register and unresolved verification tasks
 
@@ -263,8 +259,8 @@ These are proposed subphase labels, not a redefinition of the repository's appro
 - Reject universal geometric classification cutoffs, resolved-SLT prerequisite, nearest-base commitment and strict transitive token exclusivity.
 - Retain current .5 only as provisional until replacement qualification; its candidate-recall risk is an explicit open defect.
 - Approve pair-local affine-aware measurement design, subject to transform availability and calibrated uncertainty.
-- Approve optional metric and multimodal enrichment, not a mandatory engine/font classifier or OCR provider selection.
-- Before implementation, inspect full current Stage 4M documents 24–30, existing composition tests, OCR provider contract, all grammar productions and source-oracle adjudications; refine proposed symbols against actual equivalent types. This review refreshed core symbol inventory and fraction exclusivity body but did not perform exhaustive fresh line-by-line review of all repository modules. Claims of missing capabilities outside the inspected path remain provisional.
+- Consider optional native metric enrichment only where justified by measured defects; no OCR expansion.
+- Before implementation, inspect full current Stage 4M documents 24–30, existing composition tests, all grammar productions and source-oracle adjudications; refine proposed symbols against actual equivalent types. This review refreshed core symbol inventory and fraction exclusivity body but did not perform exhaustive fresh line-by-line review of all repository modules. Claims of missing capabilities outside the inspected path remain provisional.
 - Repeat original experiment using actual locked runtime, verify font binaries and raw observations; run resolver on labeled fixtures. No threshold, uncertainty bound, OCR model or performance target is empirically qualified here.
 - Do not commit or modify application code as part of this review. All changes are recommendations pending design acceptance.
 
