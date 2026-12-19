@@ -930,6 +930,7 @@ Input contract (frozen dataclass, extra fields forbidden by the concrete Pydanti
 - list_result: ListReconstructionExecutionResult | None
 - footnote_result: FootnoteReconstructionExecutionResult
 - policy_manifest: the exact versioned static policy manifest and its digest; no mutable process-global calibration state.
+- specialist_runner: the existing SpecialistRunner configured with the existing registry containing register_notation_claim_stage; no new runner or registry is created.
 
 The final working B is footnote_result.working_document. Do not accept a second independent working_document argument; that would allow the caller to pass a graph different from the checked handoff. The table result is optional because a page may have no selected table. The list result is required exactly when TextFlowPageResult.deferred_list_item_source_ids is non-empty. Footnote result is required even when its result status is not_applicable: it is the final owner/association handoff and returns the validated B.
 
@@ -948,7 +949,7 @@ The adapter's internal call order is fixed:
 3. layout_map = build_page_layout_map(spatial_map, canonical_region_references=table_refs)
 4. relationship_graph = build_notation_relationship_graph(spatial_map, final_B, layout_map=layout_map, policy_context=effective_policy_context, with the existing graph budgets)
 5. candidate_set = build_notation_candidate_set(spatial_map, relationship_graph, max_tokens=50_000, max_candidate_tokens=2_000)
-6. claim_stage = run_notation_claim_stage(NotationClaimStageInput(archive, source_index, candidate_set)); verify archive/index/candidate_set IDs and evidence-index binding.
+6. claim_stage = specialist_runner.run("notation_claims", NotationClaimStageInput(archive=archive, source_index=source_index, candidate_set=candidate_set)); verify archive/index/candidate_set IDs and evidence-index binding. This is the single invocation required by §6.2.4; do not call run_notation_claim_stage separately.
 7. resolution = resolve_notation_candidates(spatial_map, relationship_graph, candidate_set, policy_context=effective_policy_context)
 8. joint = reconstruct_notation_jointly(spatial_map, relationship_graph, candidate_set, resolution, policy_context=effective_policy_context, with the existing 128-request, 64-token, 4096-node and 16384-edge limits)
 9. Build and validate the complete composition plan from joint.artifacts; do not mutate final_B while planning.
@@ -2015,7 +2016,7 @@ For each eligible `RowHypothesis`:
 - `{2}` + `{2}` yields 2 columns and four cell parse requests.
 All three are retained until column alignment, delimiter, grammar and semantic evidence adjudicate them. If the request budget permits only five requests, the 2×3 candidate is incomplete and cannot be selected as unique.
 
-### 6.2.3 P3 claim-stage invocation — existing runner, exact hand-off
+### 6.2.4 P3 claim-stage invocation — existing runner, exact hand-off
 
 The P3 claim builder is implemented but the inspected source does not establish a production invocation from the notation reconstruction path:
 - `notation_claims.py::NotationClaimStageInput` contains `archive`, `source_index`, `candidate_set`.
@@ -2035,6 +2036,7 @@ claim_result = specialist_runner.run(
     ),
 )
 resolution = resolve_notation_candidates(
+    spatial_map,
     relationship_graph,
     candidate_set,
     policy_context=policy_context,
@@ -2045,7 +2047,7 @@ reconstruction = reconstruct_notation_jointly(
     claim_stage_result=claim_result,
 )
 ```
-The code above describes the existing runner contract and required keyword-only additions; it is not a claim that a production caller currently exists. The single M2 caller that assembles the candidate set and invokes reconstruction owns this invocation. Do not create a second registry, a second runner, or a new notation pipeline.
+The code above describes the existing runner contract and required keyword-only additions; it is not a claim that a production caller currently exists. The thin run_notation_vertical_slice adapter in §6.2.3 receives this existing runner and performs this call once. The single M2 caller that assembles the candidate set and invokes reconstruction owns this invocation. Do not create a second registry, a second runner, or a new notation pipeline.
 
 **P3 result contract change:** add frozen `CandidateClaimLink(candidate_id, claim_id, terminal_unit_id)` and `candidate_claim_links` to `NotationClaimStageResult`; bump its schema version to `2.0`. In `run_notation_claim_stage`, construct one link per candidate using the exact deterministic claim ID produced for that candidate and its terminal disposition's `terminal_unit_id`. Validate:
 - candidate IDs, claim IDs and terminal unit IDs are each unique;
