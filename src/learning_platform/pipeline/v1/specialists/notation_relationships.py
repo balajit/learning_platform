@@ -412,15 +412,15 @@ class RowPairMeasurement(BaseModel):
 
     first_interval_group_id: str = Field(min_length=64, max_length=64)
     second_interval_group_id: str = Field(min_length=64, max_length=64)
-    vertical_overlap: float = Field(gt=0)
-    vertical_gap: float = Field(ge=0)
+    normal_interval_overlap: float = Field(gt=0)
+    normal_interval_gap: float = Field(ge=0)
 
     @model_validator(mode="after")
     def validate_pair(self) -> RowPairMeasurement:
         if self.first_interval_group_id >= self.second_interval_group_id:
             raise ValueError("row interval group IDs must be distinct and sorted")
-        if self.vertical_gap != 0:
-            raise ValueError("members of one row clique must have zero vertical gap")
+        if self.normal_interval_gap != 0:
+            raise ValueError("members of one writing-frame row clique must have zero normal gap")
         return self
 
 
@@ -472,8 +472,8 @@ class RowHypothesis(BaseModel):
             first = group_by_id[pair.first_interval_group_id]
             second = group_by_id[pair.second_interval_group_id]
             overlap = min(first.bottom, second.bottom) - max(first.top, second.top)
-            if overlap <= 0 or not math.isclose(pair.vertical_overlap, overlap):
-                raise ValueError("row pair measurement differs from captured interval groups")
+            if overlap <= 0 or not math.isclose(pair.normal_interval_overlap, overlap):
+                raise ValueError("row pair measurement differs from writing-frame normal intervals")
         return self
 
 
@@ -1938,8 +1938,8 @@ def _row_hypotheses_for_group(
             pair_measurements.append(RowPairMeasurement(
                 first_interval_group_id=first.group_id,
                 second_interval_group_id=second.group_id,
-                vertical_overlap=overlap,
-                vertical_gap=0.0,
+                normal_interval_overlap=overlap,
+                normal_interval_gap=0.0,
             ))
         hypotheses.append(RowHypothesis(
             hypothesis_id=_row_hypothesis_id(
@@ -2652,8 +2652,8 @@ def build_notation_relationship_graph(
 
 
     # C1/C2 geometry uses existing P2-backed atoms in a shared declared frame.
-    # Page-relative y ordering and row hypotheses additionally require the
-    # observation frame to match the captured page text coordinate frame.
+    # Page-relative y ordering requires the observation frame to match the
+    # captured page text coordinate frame. Row hypotheses use writing frames below.
     page_frame = spatial_map.page_frame
     page_coordinate_space = (
         PAGE_Y_DOWN_COORDINATE_SPACE
