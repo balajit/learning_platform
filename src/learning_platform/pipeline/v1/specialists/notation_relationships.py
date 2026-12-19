@@ -1755,8 +1755,19 @@ def _build_common_writing_frames(
                     for item in layout_region_references.get(candidate.observation_id, ())
                 )) == region_ids
                 and (
-                    candidate.kind == "drawing_component"
-                    or candidate.observation_id in contributor_ids
+                    candidate.observation_id in contributor_ids
+                    or (
+                        candidate.kind == "drawing_component"
+                        and candidate.bounds is not None
+                        and any(
+                            member.bounds is not None
+                            and min(candidate.bounds[2], member.bounds[2])
+                            > max(candidate.bounds[0], member.bounds[0])
+                            and min(candidate.bounds[3], member.bounds[3])
+                            > max(candidate.bounds[1], member.bounds[1])
+                            for member, _corners in members
+                        )
+                    )
                 )
             )
         }))
