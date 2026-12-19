@@ -1467,30 +1467,65 @@ For each eligible `RowHypothesis`:
 - `{2}` + `{2}` yields 2 columns and four cell parse requests.
 All three are retained until column alignment, delimiter, grammar and semantic evidence adjudicate them. If the request budget permits only five requests, the 2×3 candidate is incomplete and cannot be selected as unique.
 
-## 7. Phased implementation and release gates
+## 7. Implementation sequence aligned to the approved five-step roadmap
 
-| Phase | Work | Exit gate |
-|---|---|---|
-| M2-A baseline and errata | G16, G01/G02 inventory, correct research tables, pin source/runtime and fixture identity | existing tests pass including relationship tests; source oracle independent; baseline metrics recorded; no semantic behavior changes |
-| M2-B measurement foundation | G01–G04, G06 pair features | transform and uncertainty contract tests pass; provisional versus qualified states enforced; no hard cutoff promotion without evidence |
-| M2-C native structural reconstruction | G05–G10 | candidate recall and false-positive analysis by component; legal nested ownership; accents/radicals preserve alternatives; no greedy pruning |
-| M2-D joint semantics | G11–G12 | grammar/geometry/semantic alternatives linked; constraint invariants; bounded incomplete search; structural vs semantic metrics separate |
-| M2-E native integration | G15, G16 | end-to-end native PDF canonical composition qualified, including partial/ambiguous results and replay |
-| Excluded (owner decision) | G13–G14 and multimodal expansion of G05/G09/G16 | Not an M2 deliverable or release gate |
+Part 29 owns the five delivery steps. This document refines the M2/M3 implementation contracts inside Steps 1–3 and specifies the Step 4 hand-off; it does not create new milestones or change scope.
 
-These are proposed subphase labels, not a redefinition of the repository's approved M2/M3 milestone contracts. Reconcile with documents 28–30 before scheduling. Native integration can be developed in parallel behind the existing specialist boundary but must not be declared qualified until upstream contracts pass. OCR expansion is excluded by the binding scope decision.
+| Approved step | Work-package ownership | This design's implementation content | Exit evidence |
+|---|---|---|---|
+| **1 — Define and qualify capability** | M2-02, M2-03 | G16 oracle/qualification; source and family evidence inventory; threshold qualification corpus; P1 capture extension approval | Human-reviewed source-bound labels, family × construct × owner coverage, matched/held-out controls, exact P1/P2 and owner correspondence |
+| **2 — Generate joint syntax and geometry hypotheses** | M2 / SD-05 | G01–G07, G11; optional glyph-quad capture; exact production admission; depth-safe SPPF materialization; recursive arrays/systems; full owner-scoped geometry pair candidates; neutral policy measurements | Deterministic bounded SPPF/geometry candidates, complete source accounting, alternatives preserved, no role inferred from grammar or geometry alone |
+| **3 — Resolve expression structure globally** | M3 / SD-06 and SD-07 | G08–G12; direct vs recursive ownership; radicals/accents/operator/array/system hypotheses; bounded tuple enumeration; resolver fixed point in existing `reconstruct_notation_jointly` | Globally consistent accepted structures or retained ambiguous/unresolved alternatives; complete enumeration or explicit limit outcome; no greedy deletion |
+| **4 — Compose notation into canonical owners** | M4, M5 / SD-08 and Stage 4_T cell-owner contract | G15; external artifact v2.0/internal reconstruction split; A/B baseline preservation; paragraph/list/table-cell owner boundaries; incomplete source retention | Existing canonical builder composition contract passes; exactly one Equation per complete expression; ambiguous complete expression has no disputed projection; incomplete content remains source-backed |
+| **5 — Display, render and certify** | M6 / SD-09 | Outside this M2/M3 design except for the external `NotationLayoutOutcome` hand-off | Separate display-layout/rendering qualification and full Stage 4_M certification under Part 29 |
 
-## 8. Decision register and unresolved verification tasks
+### 7.1 Engineering implementation order within Steps 1–4
 
-- Approve reuse of current source index, relationship graph, token lattice, Earley/SPPF, joint graph and EquationPayload contract.
-- Approve research errata against artifact JSON; do not infer font identity beyond artifact evidence.
-- Reject universal geometric classification cutoffs, resolved-SLT prerequisite, nearest-base commitment and strict transitive token exclusivity.
-- Remove current .5 as an irreversible candidate gate in M2-C; retain only as baseline experiment, not a production fallback.
-- Approve pair-local affine-aware measurement design, subject to transform availability and calibrated uncertainty.
-- Consider optional native metric enrichment only where justified by measured defects; no OCR expansion.
-- Before implementation, inspect full current Stage 4M documents 24–30, existing composition tests, all grammar productions and source-oracle adjudications; refine proposed symbols against actual equivalent types. This review refreshed core symbol inventory and fraction exclusivity body but did not perform exhaustive fresh line-by-line review of all repository modules. Claims of missing capabilities outside the inspected path remain provisional.
-- Repeat original experiment using actual locked runtime, verify font binaries and raw observations; run resolver on labeled fixtures. No threshold, uncertainty bound, OCR model or performance target is empirically qualified here.
-- Do not commit or modify application code as part of this review. All changes are recommendations pending design acceptance.
+1. Freeze model/schema decisions: `NotationPolicyContext`, `NotationEnumerationReport`, `NotationStructureHypothesis`, `NotationGeometryParseEvidence`, `SD05ProductionAdmission`, internal `NotationReconstructionDetail`, external `NotationArtifact` v2.0. Update model identity and schema tests.
+2. Obtain P1 owner approval for `text_glyph_geometry` capture and its byte budget. Until approved, use the existing line-frame measurements and mark affine-local features unavailable; do not claim shear/affine qualification.
+3. Implement materializer depth-safe memoization and complete diagnostics (6.4), then exact production admission/child-role mapping and recursive array/system productions (6.5).
+4. Implement owner-scoped full pair enumeration, visibility extension, overlapping region references, and neutral script/fraction candidate enumeration (5.6). Keep existing page-wide geometry candidates for layout context.
+5. Implement family-policy scale calibration and evidence-only adjudication (5.5). Do not select numeric thresholds until Step 1/M2-03 human labels and held-out qualification exist.
+6. Implement direct/recursive ownership and all structural prerequisite validators (6.5.2), then the bounded fixed-point agenda in the existing `reconstruct_notation_jointly` (5.11).
+7. Split internal reconstruction detail from external artifact (5.10), then validate the existing canonical composition adapter and A/B immutability contract (6.2). Do not wire a second pipeline or bypass existing owner/source accounting.
+8. Run focused unit tests, native-PDF generator tests, source-oracle tests and canonical composition integration tests in the repository's configured environment. Record branch commit, runtime/dependency versions, fixture manifest, command, result and any skipped/xfail status. Then run independent human adjudication and held-out qualification; CI alone does not qualify semantic thresholds.
+
+### 7.2 Binding scope and non-goals
+
+- Native PDF only. G13/G14 and OCR expansion are excluded by the binding scope decision.
+- Do not add OCR/vision, image-to-math recognition, a second document pipeline, a new canonical tree, a new source index, or a parallel page-layout engine.
+- Reuse existing `PyMuPDFPageCaptureWorker`, P1/P2 archive/source index, `PageSpatialMap`, `PageLayoutMap`, `NotationRelationshipGraph`, `NotationCandidateSet`, bounded Earley/SPPF, `resolve_notation_candidates`, `reconstruct_notation_jointly`, `NotationClaimStage`, `CanonicalDocumentBuilder` and `EquationPayload` contracts.
+- New modules are limited to the missing shared contracts/helpers identified in this document; they are not new orchestration stages.
+- No numeric threshold is production-qualified in this design. All initial family profiles are evidence-only. Resource caps are engineering limits and cause explicit incomplete outcomes.
+
+## 8. Adversarial closure and remaining gates
+
+### 8.1 Verified and specified in this pass
+
+- Inspected the 150 literal `GrammarProduction` declarations, the 31 transparent productions, current prefix/family admission filters, terminal vocabulary, and the AST materializer.
+- Identified depth-dependent memoization, cycle/incomplete-result caching risk, and missing expansion diagnostics; specified remediation and traversal-order regressions.
+- Audited current array/system productions and missing multi-row row/column terminals; specified eight nonempty recursive productions and geometry-only matrix composition.
+- Inspected existing LOS candidate basis/visibility behavior and corrected the proposal to extend it rather than create a parallel LOS model.
+- Inspected current relationship pair enumeration and specified full bounded owner-scoped pairs in addition to nearest-neighbor heuristics.
+- Inspected current script/fraction thresholds and component-exclusivity logic; specified neutral candidate retention, bounded alternatives and evidence-only policy migration.
+- Inspected current capture fields; specified optional PyMuPDF character-quad evidence and explicitly identified the P1 approval/budget dependency.
+- Inspected current `NotationArtifact` model and adapter; identified and specified the external/internal artifact boundary correction.
+- Inspected current `reconstruct_notation_jointly`; specified the missing bounded feedback loop inside the existing function.
+- Reviewed the relevant governing sections of Parts 24–30, including Part 25 artifact constraints, Part 27 M1-B status, Part 28 M2-03 oracle state, and Part 29 five-step sequencing. The reviewed code baseline is pinned in §1; subsequent commits changed only this design document.
+
+### 8.2 Still open — do not claim implementation-ready qualification
+
+1. **P1 capture approval:** `text_glyph_geometry` and `max_glyph_geometry_bytes` require P1 owner approval and pinned PyMuPDF 2.2 verification. Until then, affine-local measurements are unavailable where current line-frame evidence is insufficient.
+2. **Semantic oracle:** current M2-03 AI adjudication is provisional, owner visual review is not semantic gold, canonical owner paths are missing for the 44-case packet, five v1 cases are invalidated, and two cases remain open. No numeric family thresholds can be qualified from this corpus.
+3. **Independent held-out corpus:** six imported pages from one TeX document do not provide broad document-level generalization. A source-bound human-adjudicated corpus and predeclared family-specific acceptance targets remain required.
+4. **Full prior-document audit:** relevant governing sections of Parts 24–30 were reviewed, but this pass did not perform an exhaustive line-by-line audit of every section and appendix. Any further conflict discovered in those authoritative documents supersedes this proposal and must be reconciled before coding.
+5. **Runtime/application adoption:** the v1 mapper/A/B/P2 and table composition paths were inspected; the application `PipelineOrchestrator` path does not currently establish notation-stage invocation or persistence. Step 4 adoption remains a gated integration task, not a claim that the application already consumes notation artifacts.
+6. **Code/test execution:** no application code was changed and no tests were run during this design pass. All proposed model, capture, parser, resolver and composition changes require implementation and validation.
+7. **Production semantics:** the 150/150 production manifest is a design classification, not empirical production acceptance. New productions, role maps, prerequisite validators and family policies require tests and independent evidence before they can authorize accepted structures.
+
+### 8.3 Implementation-readiness decision
+
+The document now specifies the proposed data contracts, source integration points, algorithms, budgets, failure semantics, recursive grammar additions, worked examples and test migrations. It is suitable as a detailed implementation specification **for the bounded native-PDF work described here**, subject to the explicit P1 capture decision and the unresolved qualification gates above. It is not a claim that the current code is complete, that all notation families are production-qualified, or that application adoption is already wired.
 
 ## 9. Repository evidence index
 
