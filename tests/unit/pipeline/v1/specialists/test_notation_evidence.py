@@ -228,3 +228,48 @@ def test_malformed_quadrilaterals_have_no_derived_geometry(quad: object) -> None
 
     assert _drawing_component_points(component) is None
     assert _drawing_component_bounds(component) is None
+
+
+def test_glyph_quad_derivation_is_source_bound_and_budgeted(tmp_path: Path) -> None:
+    source = tmp_path / "glyph-quad.pdf"
+    _source_pdf(source)
+    limits = _limits()
+    admitted = admit_source(source, staging_directory=tmp_path / "admitted", limits=limits)
+    run = capture_pdf_to_archive(
+        admitted, profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "archive",
+    )
+    archive = load_capture_archive(run.archive_path)
+    source_index = build_source_observation_index(archive)
+
+    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    characters = [
+        item for item in spatial_map.observations if item.kind == "text_character"
+    ]
+    assert characters
+    assert all(item.glyph_geometry is not None for item in characters)
+    assert any(item.glyph_geometry.status == "available" for item in characters)
+    assert all(
+        item.glyph_geometry.source_address_id == item.source_address_id
+        and item.glyph_geometry.nested_path == item.locator.nested_path
+        for item in characters
+    )
+    assert type(spatial_map).model_validate_json(spatial_map.model_dump_json()) == spatial_map
+
+    limited = build_page_spatial_map(
+        archive, source_index, 1, max_glyph_quad_derivations=1
+    )
+    limited_characters = [
+        item for item in limited.observations if item.kind == "text_character"
+    ]
+    assert sum(
+        item.glyph_geometry.status == "available"
+        for item in limited_characters if item.glyph_geometry is not None
+    ) <= 1
+    assert any(
+        item.glyph_geometry.status == "not_attempted_budget"
+        for item in limited_characters if item.glyph_geometry is not None
+    )
+    assert len(limited_characters) == len(characters)
+
+
