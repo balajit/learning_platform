@@ -2863,6 +2863,31 @@ def build_notation_relationship_graph(
         geometry_comparisons += used
         row_hypotheses.extend(hypotheses)
 
+    row_comparison_count = geometry_comparisons - correspondence_report.attempted_count
+    row_report = _relationship_enumeration_report(
+        spatial_map,
+        producer_id="notation_row_hypotheses",
+        attempted_count=row_comparison_count,
+        emitted_candidate_ids=tuple(
+            item.hypothesis_id for item in sorted(
+                row_hypotheses, key=lambda item: item.hypothesis_id
+            )
+        ),
+        last_examined_candidate_key=(
+            tuple(sorted(row_hypotheses[-1].member_observation_ids))
+            if row_hypotheses else None
+        ),
+        next_unprocessed_candidate_key=None,
+        limit_value=max(
+            0, max_geometry_comparisons - correspondence_report.attempted_count
+        ),
+        complete=True,
+        reason_code=None,
+    )
+    relationship_enumeration_reports = tuple(sorted(
+        (correspondence_report, row_report), key=lambda item: item.report_id
+    ))
+
     row_owner_scopes: list[RowHypothesis] = []
     for hypothesis in row_hypotheses:
         member_attributions = [attribution_by_id[item] for item in hypothesis.member_observation_ids]
@@ -2937,7 +2962,10 @@ def build_notation_relationship_graph(
         ],
         "unmatched_rawdict_observation_ids": sorted(unmatched_rawdict_ids),
         "unmatched_trace_observation_ids": sorted(unmatched_trace_ids),
-        "enumeration_reports": [correspondence_report.model_dump(mode="json")],
+        "enumeration_reports": [
+            item.model_dump(mode="json")
+            for item in relationship_enumeration_reports
+        ],
         "writing_frames": [
             item.model_dump(mode="json")
             for item in sorted(writing_frames, key=lambda value: value.frame_id)
@@ -2977,6 +3005,6 @@ def build_notation_relationship_graph(
         correspondences=correspondences,
         unmatched_rawdict_observation_ids=unmatched_rawdict_ids,
         unmatched_trace_observation_ids=unmatched_trace_ids,
-        enumeration_reports=(correspondence_report,),
+        enumeration_reports=relationship_enumeration_reports,
         writing_frames=tuple(writing_frames),
     )
