@@ -362,6 +362,18 @@ class PageSpatialMap(BaseModel):
             for item in self.enumeration_reports
         ):
             raise ValueError("page spatial map enumeration report scope differs from map")
+        if (self.pymupdf_version is None) != (self.mupdf_version is None):
+            raise ValueError("spatial map capture runtime must retain both PyMuPDF and MuPDF versions")
+        if any(
+            item.glyph_geometry is not None
+            and item.glyph_geometry.status == "available"
+            and (
+                item.glyph_geometry.pymupdf_version != self.pymupdf_version
+                or item.glyph_geometry.mupdf_version != self.mupdf_version
+            )
+            for item in self.observations
+        ):
+            raise ValueError("available glyph geometry runtime differs from archived capture runtime")
         return self
 
 
