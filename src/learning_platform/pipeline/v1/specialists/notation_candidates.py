@@ -103,6 +103,7 @@ class NotationToken(BaseModel):
     text: str = Field(min_length=1)
     alternatives: tuple[NotationLexicalAlternative, ...] = Field(min_length=1)
     script_position_evidence_ids: tuple[str, ...] = ()
+    correspondence_ids: tuple[str, ...] = ()
     script_position_measurement_status: Literal["unavailable", "unqualified", "qualified"] = "unavailable"
 
     @model_validator(mode="after")
@@ -113,6 +114,10 @@ class NotationToken(BaseModel):
             raise ValueError("notation token source-observation references must be unique")
         if len(set(self.script_position_evidence_ids)) != len(self.script_position_evidence_ids):
             raise ValueError("notation token script-position evidence references must be unique")
+        if len(set(self.correspondence_ids)) != len(self.correspondence_ids):
+            raise ValueError("notation token correspondence references must be unique")
+        if any(len(item) != 64 for item in self.correspondence_ids):
+            raise ValueError("notation token correspondence references must be SHA-256 identities")
         if self.script_position_measurement_status == "qualified" and not self.script_position_evidence_ids:
             raise ValueError("qualified script-position token requires source evidence references")
         if len({item.kind for item in self.alternatives}) != len(self.alternatives):
@@ -1050,6 +1055,12 @@ def build_notation_candidate_set(
     script_position_by_id = {
         item.observation_id: item for item in relationship_graph.script_positions
     }
+    correspondence_by_observation_id: dict[str, set[str]] = defaultdict(set)
+    for correspondence in relationship_graph.correspondences:
+        for observation_id in correspondence.rawdict_observation_ids:
+            correspondence_by_observation_id[observation_id].add(
+                correspondence.correspondence_id
+            )
     line_groups: dict[
         tuple[tuple[tuple[str, str], ...], tuple[int, ...]],
         list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]],
@@ -1108,6 +1119,13 @@ def build_notation_candidate_set(
                 source_range_end=observations[-1].source_order[-1] + 1,
                 text=text,
                 alternatives=_lexical_alternatives(text),
+                correspondence_ids=tuple(sorted({
+                    correspondence_id
+                    for observation in observations
+                    for correspondence_id in correspondence_by_observation_id.get(
+                        observation.observation_id, set()
+                    )
+                })),
                 script_position_evidence_ids=tuple(
                     item.observation_id for item in observations
                     if item.observation_id in script_position_by_id
