@@ -243,6 +243,27 @@ Separate budgets from empirical policies: graph 100000 edges/1000000 comparisons
 
 Tests: add tests/unit/test_notation_policy.py (proposed path, follow existing test layout); default/unknown/mixed families, invalid scales, deterministic input permutation, archive mismatch, affine unavailable, zero MAD, nested scale, no cross-cohort pooling, policy digest changes, serialization round trip. Add integration assertions to existing relationship/candidate/resolver/reconstruction tests. M2-B exit requires these tests plus baseline comparison; no qualified threshold claims.
 
+### 5.3 Adversarial code findings and mandatory migration
+
+The following are current code findings, not merely Gemini proposals. All paths relative to specialists/.
+
+| Consumer | Current behavior | Required change |
+|---|---|---|
+| notation_resolver.py:401–520 | .5 absolute band classifies baseline/raised/lowered, same level and nested distinction | Three independent rule IDs script.baseline, script.same_level, script.nested; retain competing level/group hypotheses; pair-local signed offset; missing offsets unknown; do not require largest cohort baseline for nested base |
+| notation_resolver.py:890–930 | fraction operand requires grammar candidate, matching coordinate space, graph edge, center inside bar, overlap/min widths >=.5, gap <=2.5 token height | Preserve identity/frame gates; replace empirical gates with recorded fraction.center, fraction.overlap, fraction.gap features; generate geometry hypotheses independently of grammar; project in local frame |
+| notation_resolver.py:994 | numerator/denominator gap difference >1.5 max operand height rejected | fraction.gap_symmetry evidence only; asymmetrical operands valid |
+| notation_resolver.py:1429–1481 | global shared-token conflict removes all conflicting fraction structures | Remove global pruning; retain alternative structures; enforce direct ownership and acyclicity per complete interpretation |
+| notation_relationships.py:1054,1166,2141–2152 | nearest projection/diagonal pair search | retain as acceleration/evidence, not exhaustive attachment inventory; enumerate additional eligible candidates under explicit budget, report unprocessed scope |
+| notation_reconstruction.py:1040,1413,1853 | consumes resolution_result.structures | extend existing graph/seed/artifact consumers to include unresolved structural hypotheses; accepted structures alone insufficient |
+| notation_resolver.py:33–35 | structure kinds fraction/script only | extend existing structural contracts for radical, accent, matrix, prescript, large operator and recursive composition; no new authoritative tree |
+| notation_candidates.py:1023–1065 | attributed RAWDICT tokens grouped by owner/provider line | preserve lexical source tokens, allow geometry seeds across lines within qualified scope; do not use provider line as mathematical boundary |
+
+Implementation sequence: (1) register each rule and preserve current measurements, (2) remove irreversible empirical pruning while retaining identity/owner/frame validity, (3) extend existing NotationResolutionResult with structural hypotheses carrying stable IDs, role-labelled child references (token or hypothesis), evidence IDs and adjudication references; keep accepted structures as final projections only, (4) extend _geometry_seed_specs, _build_joint_graph and _make_artifact to consume hypotheses including unresolved alternatives, (5) jointly evaluate existing packed grammar roots and geometry hypotheses; semantic constraints can rank or exclude only when justified by explicit domain facts, never because a font is unknown. Do not duplicate the Earley parser or introduce an independent authoritative SLT.
+
+Ownership contract: within a selected interpretation each direct component occurrence has one parent per role-bearing tree; recursive source coverage is the union of descendants, not a second direct claim. A fraction containing another fraction references the child structure, not all its leaves as direct operands. Across competing interpretations reuse of tokens/strokes is legal. Validate acyclicity, exact source references, owner compatibility and role cardinality; report ambiguity if multiple legal alternatives survive. Resource exhaustion must not convert surviving alternative into unique acceptance.
+
+Adversarial qualification: short/thick fraction vs underline, offset and asymmetric operands, nested fraction sharing transitive leaf coverage, accent over composite base, radical disconnected vs connected, same-size and deeply nested scripts, unknown/mixed fonts, affine transform, missing geometry, competing semantic interpretations, exhausted budget. For each independently labelled case assert expected hypothesis exists before resolution, then check selected/ambiguous/incomplete disposition separately. For unobservable semantics oracle lists acceptable alternatives rather than fabricated unique truth. Compare per-family and held-out-family recall to baseline; no regression hidden by aggregate. No release on missing candidate-level evidence.
+
 ## 6. Updated architecture — existing components, native PDF only
 
 This is a component dependency view, not a verified runtime call sequence. All named functions/classes in the diagram are existing repository symbols; the final specialist integration edge requires verification and completion (G15).
@@ -275,7 +296,7 @@ flowchart TD
 | models/v1/notation.py | existing notation artifact and interpretation contracts | extend only when existing fields cannot represent required evidence |
 | existing tests, source oracle and CI | existing qualification infrastructure | G16: baseline and regression qualification |
 
-No new pipeline, source index, region processing stage, evidence fusion stage, parser, authoritative tree or composition framework is approved. G04 optional metrics are helper evidence within existing components, not a new stage. G05 scope belongs in existing relationship graph and layout contracts. G07 rule evidence belongs in existing graph/resolver. G13–G14 are excluded. Proposed symbols elsewhere in this document are illustrative, not approved additions: first demonstrate an existing contract cannot be extended safely, then document the concrete defect, alternatives, and minimal change. Verify actual callers and signatures before implementation; do not infer orchestration from the diagram. Preserve existing source identity and ambiguity contracts.
+No new pipeline, source index, region processing stage, evidence fusion stage, parser, authoritative tree or composition framework is approved. G04 optional metrics are helper evidence within existing components, not a new stage. G05 scope belongs in existing relationship graph and layout contracts. G07 rule evidence belongs in existing graph/resolver. G13–G14 are excluded. The policy helper and contracts in sections 5.1–5.3 are the selected design proposal; other proposed symbols elsewhere in this document are illustrative, not approved additions: first demonstrate an existing contract cannot be extended safely, then document the concrete defect, alternatives, and minimal change. Verify actual callers and signatures before implementation; do not infer orchestration from the diagram. Preserve existing source identity and ambiguity contracts.
 
 ## 7. Phased implementation and release gates
 
@@ -295,7 +316,7 @@ These are proposed subphase labels, not a redefinition of the repository's appro
 - Approve reuse of current source index, relationship graph, token lattice, Earley/SPPF, joint graph and EquationPayload contract.
 - Approve research errata against artifact JSON; do not infer font identity beyond artifact evidence.
 - Reject universal geometric classification cutoffs, resolved-SLT prerequisite, nearest-base commitment and strict transitive token exclusivity.
-- Retain current .5 only as provisional until replacement qualification; its candidate-recall risk is an explicit open defect.
+- Remove current .5 as an irreversible candidate gate in M2-C; retain only as baseline experiment, not a production fallback.
 - Approve pair-local affine-aware measurement design, subject to transform availability and calibrated uncertainty.
 - Consider optional native metric enrichment only where justified by measured defects; no OCR expansion.
 - Before implementation, inspect full current Stage 4M documents 24–30, existing composition tests, all grammar productions and source-oracle adjudications; refine proposed symbols against actual equivalent types. This review refreshed core symbol inventory and fraction exclusivity body but did not perform exhaustive fresh line-by-line review of all repository modules. Claims of missing capabilities outside the inspected path remain provisional.
