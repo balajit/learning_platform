@@ -18,7 +18,7 @@ The baseline is generated and integrity checked. Do not edit its files or place 
 ## G05 — region hypotheses and owner scope
 
 **Design complete — bounded M2 scope.**  
-Latest G05 contract and adversarial review are committed in this workspace. They supersede the immutable G05 source blocks only where explicitly identified; the historical source status remains Partial.
+Latest G05 contract commit: `8c2580ec992e85a5dfbb6dda2f7e59e65cf9614e`. Latest G05 adversarial review is included in the same commit. They supersede the immutable G05 source blocks only where explicitly identified; the historical source status remains Partial.
 
 | Artifact | Purpose |
 |---|---|
