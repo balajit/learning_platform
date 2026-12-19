@@ -372,22 +372,38 @@ This section turns the family-policy proposal into a concrete contract against t
 
 #### 5.5.2 Data model and call-chain changes
 
-Add `specialists/notation_policy.py` with frozen, validated records:
-- `MathPolicyRule(rule_id, family, feature_names, hard_invariants, calibrated_bounds, decision_mode, qualification_id)`. `calibrated_bounds` is absent for evidence-only rules. Bounds are normalized-unit intervals, not raw PDF points.
-- `MathFamilyPolicy(family_id, version, rules)`; family IDs initially `default`, `scripts`, `fractions`, `radicals`, `accents`, `large_operators`. Unknown or missing family resolves to `default`, never the nearest known family.
-- `CalibrationSample(sample_id, source_observation_ids, source_token_ids, owner_key, line_key, coordinate_space, writing_mode, writing_direction, feature_values, scale_source, font_cohort_ids)`. Require finite numeric feature values and immutable source IDs.
-- `RobustCohortStatistics(cohort_key, sample_ids, count, median, mad, q1, q3, minimum, maximum, scale, scale_source, uncertainty_status)`.
-- `EffectiveMathPolicy(policy_id, policy_digest, family_policy_version, rule_evaluations, calibration_cohort_ids, qualification_status)`. It is immutable and bound to archive ID, source-index digest, page number, owner key and grammar/reconstruction rule versions.
-- `ThresholdAdjudicationRecord` records every evaluated rule: rule ID/version, family, measured values, normalized values, units, scale and scale source, sample count, median/MAD/IQR, candidate IDs, source IDs, policy/profile version, qualification ID, disposition, reason, and whether the result is evidence-only or decision-authorizing.
+Implement the pure policy contracts in `specialists/notation_policy.py`. They are helper/model code, not a new pipeline stage.
 
-Pass an explicit policy context through the existing call chain:
-1. `build_notation_relationship_graph(..., policy_context: NotationPolicyContext)` uses it when creating normalized geometry and script-position measurements.
-2. `build_notation_candidate_set(...)` remains lexical and policy-independent; its existing grammar limits remain separate.
-3. `resolve_notation_candidates(..., policy_context)` evaluates fraction/script rules and returns all candidate decisions plus their adjudication records.
-4. `reconstruct_notation_jointly(..., policy_context)` verifies exact policy digest equality with graph/resolution, applies bounded request budgets, and includes the policy digest in request and result identity.
-5. `NotationArtifact` records policy ID/digest, qualification status and threshold adjudication IDs. The mapper/canonical composition boundary must reject an artifact whose policy identity does not match its evidence graph; no policy state is stored in mutable module globals.
+**Construct-family policy classes:**
+- `MathFamilyPolicy` is the interface: `feature_schema_version`, `required_roles`, `measure(observations, effective_context)`, `evaluate(rule_id, measurements, threshold_set)`.
+- Concrete frozen classes: `DefaultMathFamilyPolicy`, `ScriptMathFamilyPolicy`, `FractionMathFamilyPolicy`, `RadicalMathFamilyPolicy`, `AccentMathFamilyPolicy`, `LargeOperatorMathFamilyPolicy`. Each defines only its own role/evidence/feature schema. Shared evaluator code handles finite-value validation, normalization, interval arithmetic, qualification checks and three-way outcomes.
+- `MathPolicyRegistry` maps exact grammar-family/geometry-role labels to a construct-family policy class. Unknown/conflicting structure family returns `DefaultMathFamilyPolicy`, which is always evidence-only.
 
-The policy context is constructed once per archive/page invocation from immutable versioned family defaults plus measured page evidence. It is not recomputed independently by each stage. A multi-page archive has a distinct page calibration record per page; do not pool page measurements unless a later qualification explicitly validates a document-level cohort.
+**Font-family profile classes (independent of construct family):**
+- `FontFamilyProfile` is the interface; frozen implementations are `DefaultFontFamilyProfile`, `ComputerModernFontFamilyProfile`, `LatinModernFontFamilyProfile`, `STIXFontFamilyProfile` and `CambriaFontFamilyProfile`.
+- Each profile declares exact verified RAWDICT/texttrace font-face aliases, available metric evidence, feature/profile version and qualification status. Candidate known-family profiles remain unqualified until independent data qualifies them.
+- `FontProfileRegistry` maps exact raw font names to profiles. Unknown/mixed names select `DefaultFontFamilyProfile`. No fuzzy matching, generic subset-prefix stripping, or inference of a typesetting engine from a font name.
+
+**Frozen records:**
+- `MathPolicyRule(rule_id, structure_family_id, feature_names, hard_invariants, threshold_set_id, decision_mode, qualification_id)`. `threshold_set_id=None` for evidence-only. Hard invariants are source/ownership/role/acyclicity constraints, not empirical numeric cutoffs.
+- `MathPolicyThresholdSet(threshold_set_id, structure_family_id, font_profile_id, rule_id, feature_schema_version, provider_version, capture_profile_version, acceptance_region, reject_region, provider_error_model, qualification_status, dataset_manifest_digest, adjudication_digest, policy_version)`. Usable only when every identity/version matches the effective context.
+- `CalibrationSample(sample_id, document_id, source_observation_ids, source_token_ids, owner_path, line_key, coordinate_space, writing_mode, writing_direction, structure_family_id, font_profile_ids, provider_version, capture_profile_version, feature_schema_version, feature_values, scale_source_ids)`. Require finite values and immutable source IDs.
+- `RobustCohortStatistics(cohort_key, sample_ids, source_ids, count, median, mad, q1, q3, minimum, maximum, scale, scale_source, dispersion_status, numeric_interval, provider_error_model)`. MAD is descriptive cohort variability, never provider measurement error.
+- `EffectiveMathPolicy(policy_id, policy_digest, structure_family_id, font_profile_ids, document_override_id, page_override_id, equation_override_id, provider_version, capture_profile_version, feature_schema_version, calibration_cohort_ids, qualification_status)`. It is immutable and bound to archive ID, source-index digest, page, owner path, grammar/reconstruction versions and exact source-reference digest.
+- `ThresholdAdjudicationRecord` records `rule_id`, `structure_family_id`, `font_profile_ids`, candidate ID, source observation/token IDs, raw values/units, normalized values/units, scale and scale-source IDs, cohort count/median/MAD/IQR, numeric interval, provider-error model, policy/override/provider versions, qualification ID, disposition, reason codes and whether the outcome is evidence-only or decision-authorizing.
+- `NotationPolicyContext` is constructed once per archive/page invocation. It contains immutable registry/manifest digests, exact provider/capture versions, default profiles, explicit document/page overrides and measured owner-line calibration cohorts. Equation-local overrides are resolved only from exact source-reference digest and owner path.
+
+**Override precedence:** default construct-family policy → exact font profile → explicit document override → explicit page override → explicit equation-local override. More specific overrides may refine normalization or qualified threshold data only; they cannot bypass hard invariants, change the construct-family identity, or promote an unqualified rule. Base and child font profiles are recorded separately. If no qualified mixed-font rule exists, use the default font profile and leave the relationship unresolved.
+
+**Existing call-chain changes (no new stage):**
+1. `build_notation_relationship_graph(..., policy_context)` attaches source-addressed raw/normalized geometry and cohort IDs to the existing graph. It does not decide semantic roles.
+2. `build_notation_candidate_set(...)` remains lexical and policy-independent; grammar/materialization limits remain separate.
+3. The existing P3 `NotationClaimStage` runs once per candidate set through `SpecialistRunner` (6.2.3). Its immutable claim/evidence result is provenance, not a semantic score.
+4. `resolve_notation_candidates(..., policy_context, claim_stage_result, geometry_parse_evidence)` evaluates candidate structures and returns all hypotheses/decisions plus internal adjudication records.
+5. `reconstruct_notation_jointly(..., policy_context, claim_stage_result)` verifies exact digest equality, runs the bounded geometry/grammar fixed point, and stores all adjudication records in internal `NotationReconstructionDetail`.
+6. External `NotationArtifact` carries only opaque policy/profile IDs, policy digest, qualification status and bounded summary. It does not expose threshold-adjudication IDs or per-candidate policy records; those remain internal.
+
+The policy context is not recomputed independently by each stage. A multi-page archive has distinct page calibration records. Do not pool page measurements unless a later qualification explicitly validates a document-level cohort.
 
 #### 5.5.3 Scale and cohort algorithm
 
