@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from collections import defaultdict
 import math
-from statistics import median
 import subprocess
 import sys
+from collections import defaultdict
 from pathlib import Path
+from statistics import median
 from uuid import UUID, uuid4
 
 import pymupdf
