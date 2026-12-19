@@ -84,6 +84,9 @@ def test_joint_reconstruction_emits_source_addressed_typed_equation_artifacts(
     assert result.relationship_graph_id == graph.graph_id
     assert result.candidate_set_id == candidate_set.candidate_set_id
     assert result.resolution_id == resolution.resolution_id
+    assert result.policy_context_digest == resolution.policy_context_digest
+    assert result.policy_manifest_sha256 == resolution.policy_manifest_sha256
+    assert result.effective_policy_digests == resolution.effective_policy_digests
     observation_ids = {item.observation_id for item in spatial_map.observations}
     for artifact in result.artifacts:
         assert artifact.owner_path[-1].element_type == "equation"
