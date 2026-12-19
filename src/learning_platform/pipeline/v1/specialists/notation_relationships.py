@@ -580,6 +580,44 @@ class PageGeometryCandidate(BaseModel):
         return self
 
 
+def _relationship_enumeration_report(
+    spatial_map: PageSpatialMap,
+    *,
+    producer_id: str,
+    attempted_count: int,
+    emitted_candidate_ids: Sequence[str],
+    last_examined_candidate_key: tuple[str, ...] | None,
+    next_unprocessed_candidate_key: tuple[str, ...] | None,
+    limit_value: int,
+    complete: bool,
+    reason_code: str | None,
+) -> NotationEnumerationReport:
+    payload: dict[str, object] = {
+        "producer_id": producer_id,
+        "scope_identity": (
+            spatial_map.archive_id, spatial_map.source_index_sha256,
+            str(spatial_map.page_number),
+        ),
+        "rule_version": "1.0",
+        "limit_name": "max_geometry_comparisons",
+        "limit_value": limit_value,
+        "attempted_count": attempted_count,
+        "emitted_count": len(emitted_candidate_ids),
+        "emitted_candidate_ids": tuple(emitted_candidate_ids),
+        "last_examined_candidate_key": last_examined_candidate_key,
+        "next_unprocessed_candidate_key": next_unprocessed_candidate_key,
+        "complete": complete,
+        "reason_code": reason_code,
+    }
+    encoded = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return NotationEnumerationReport(
+        report_id=hashlib.sha256(encoded).hexdigest(),
+        **payload,
+    )
+
+
 def _relationship_graph_identity_digest(payload: Mapping[str, object]) -> str:
     """Hash the complete immutable graph payload, excluding its graph_id field."""
     encoded = json.dumps(
@@ -1887,6 +1925,24 @@ def _row_hypotheses_for_group(
     end_heap: list[tuple[float, str]] = []
     cliques: list[tuple[str, ...]] = []
     comparisons = 0
+    last_examined_key: tuple[str, ...] | None = None
+
+    def fail_frontier(next_key: tuple[str, ...]) -> None:
+        report = _relationship_enumeration_report(
+            spatial_map,
+            producer_id="notation_row_hypotheses",
+            attempted_count=comparisons,
+            emitted_candidate_ids=tuple(
+                item.hypothesis_id for item in hypotheses
+            ),
+            last_examined_candidate_key=last_examined_key,
+            next_unprocessed_candidate_key=next_key,
+            limit_value=comparison_budget,
+            complete=False,
+            reason_code="row_hypothesis_budget_exhausted",
+        )
+        raise NotationEnumerationLimitError(report)
+
     index = 0
     while index < len(ordered):
         start = intervals[ordered[index].observation_id][0]
@@ -1914,9 +1970,7 @@ def _row_hypotheses_for_group(
     for members in cliques:
         comparisons += len(members)
         if comparisons > comparison_budget:
-            raise ValueError(
-                "notation row hypothesis membership limit exceeded; no partial graph was returned"
-            )
+            fail_frontier(tuple(sorted(members)))
         interval_members: dict[tuple[float, float], list[str]] = defaultdict(list)
         for observation_id in members:
             interval_members[intervals[observation_id]].append(observation_id)
@@ -1947,9 +2001,9 @@ def _row_hypotheses_for_group(
         ):
             comparisons += 1
             if comparisons > comparison_budget:
-                raise ValueError(
-                    "notation row measurement limit exceeded; no partial graph was returned"
-                )
+                fail_frontier(tuple(sorted(
+                    (*members, first.group_id, second.group_id)
+                )))
             overlap = min(first.normal_max, second.normal_max) - max(first.normal_min, second.normal_min)
             if overlap <= 0:
                 raise ValueError("writing-frame row clique requires positive normal-interval overlap")
@@ -1971,6 +2025,7 @@ def _row_hypotheses_for_group(
             interval_groups=tuple(sorted(interval_groups, key=lambda item: item.group_id)),
             pairwise_measurements=tuple(pair_measurements),
         ))
+        last_examined_key = members
     return hypotheses, comparisons
 
 
