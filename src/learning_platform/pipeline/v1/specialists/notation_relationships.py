@@ -254,6 +254,9 @@ class NotationWritingFrame(BaseModel):
     origin: tuple[float, float]
     along_basis: tuple[float, float]
     normal_basis: tuple[float, float]
+    condition_number: float = Field(gt=0)
+    relative_numeric_error_bound: float = Field(ge=0)
+    absolute_numeric_error_bound: float = Field(ge=0)
     contributing_observation_ids: tuple[str, ...] = Field(min_length=2)
     residuals: tuple[WritingFrameResidual, ...]
     median_residual: float = Field(ge=0)
@@ -275,6 +278,9 @@ class NotationWritingFrame(BaseModel):
             "origin": list(self.origin),
             "along_basis": list(self.along_basis),
             "normal_basis": list(self.normal_basis),
+            "condition_number": self.condition_number,
+            "relative_numeric_error_bound": self.relative_numeric_error_bound,
+            "absolute_numeric_error_bound": self.absolute_numeric_error_bound,
             "contributing_observation_ids": list(self.contributing_observation_ids),
             "residuals": [item.model_dump(mode="json") for item in self.residuals],
             "median_residual": self.median_residual,
@@ -293,14 +299,18 @@ class NotationWritingFrame(BaseModel):
         if tuple(item.observation_id for item in self.residuals) != self.contributing_observation_ids:
             raise ValueError("writing-frame residuals must cover every contributor exactly")
         values = (*self.writing_direction, *self.origin, *self.along_basis, *self.normal_basis,
-                  self.median_residual, self.mad_residual)
+                  self.condition_number, self.relative_numeric_error_bound,
+                  self.absolute_numeric_error_bound, self.median_residual, self.mad_residual)
         if not all(math.isfinite(value) for value in values):
             raise ValueError("writing-frame measurements must be finite")
         determinant = (
             self.along_basis[0] * self.normal_basis[1]
             - self.along_basis[1] * self.normal_basis[0]
         )
-        if self.status == "available" and (determinant == 0.0 or self.reason is not None):
+        if self.status == "available" and (
+            determinant == 0.0 or self.reason is not None
+            or self.relative_numeric_error_bound >= 1.0
+        ):
             raise ValueError("available writing frames require a nondegenerate basis")
         if self.status == "unavailable" and not self.reason:
             raise ValueError("unavailable writing frames require a reason")
@@ -1703,8 +1713,48 @@ def _build_common_writing_frames(
             along_basis[0] * normal_basis[1]
             - along_basis[1] * normal_basis[0]
         )
-        status = "available" if math.isfinite(determinant) and determinant != 0.0 else "unavailable"
-        reason = None if status == "available" else "degenerate_common_writing_basis"
+        aa = along_basis[0] ** 2 + along_basis[1] ** 2
+        ab = along_basis[0] * normal_basis[0] + along_basis[1] * normal_basis[1]
+        bb = normal_basis[0] ** 2 + normal_basis[1] ** 2
+        trace = aa + bb
+        discriminant = math.sqrt(max(0.0, (aa - bb) ** 2 + 4.0 * ab * ab))
+        lambda_max = (trace + discriminant) / 2.0
+        lambda_min = (trace - discriminant) / 2.0
+        condition_number = (
+            math.sqrt(lambda_max / lambda_min)
+            if lambda_min > 0.0 and math.isfinite(lambda_max) else math.inf
+        )
+        epsilon = math.ulp(1.0)
+        gamma_64 = (64.0 * epsilon) / (1.0 - 64.0 * epsilon)
+        relative_error_bound = condition_number * gamma_64
+        if basis_kind == "provider_quad_common":
+            coordinate_scale = max(
+                1.0,
+                *(abs(value) for observation, corners in usable
+                  for point in corners or () for value in point),
+            )
+        else:
+            coordinate_scale = max(
+                1.0,
+                *(abs(value) for observation, _corners in members
+                  for value in (observation.bounds or (0.0, 0.0, 0.0, 0.0))),
+            )
+        minimum_singular_value = (
+            math.sqrt(lambda_min) if lambda_min > 0.0 else 0.0
+        )
+        absolute_error_bound = (
+            relative_error_bound * coordinate_scale / minimum_singular_value
+            if minimum_singular_value > 0.0 else math.inf
+        )
+        status = (
+            "available"
+            if math.isfinite(determinant) and determinant != 0.0
+            and math.isfinite(condition_number)
+            and math.isfinite(relative_error_bound) and relative_error_bound < 1.0
+            and math.isfinite(absolute_error_bound)
+            else "unavailable"
+        )
+        reason = None if status == "available" else "degenerate_or_numerically_unbounded_common_basis"
         payload = {
             "archive_id": spatial_map.archive_id,
             "source_index_sha256": spatial_map.source_index_sha256,
@@ -1717,6 +1767,9 @@ def _build_common_writing_frames(
             "origin": list(origin),
             "along_basis": list(along_basis),
             "normal_basis": list(normal_basis),
+            "condition_number": condition_number,
+            "relative_numeric_error_bound": relative_error_bound,
+            "absolute_numeric_error_bound": absolute_error_bound,
             "contributing_observation_ids": list(contributor_ids),
             "residuals": [item.model_dump(mode="json") for item in residuals],
             "median_residual": median_residual,
@@ -1738,6 +1791,9 @@ def _build_common_writing_frames(
             origin=origin,
             along_basis=along_basis,
             normal_basis=normal_basis,
+            condition_number=condition_number,
+            relative_numeric_error_bound=relative_error_bound,
+            absolute_numeric_error_bound=absolute_error_bound,
             contributing_observation_ids=contributor_ids,
             residuals=residuals,
             median_residual=median_residual,
