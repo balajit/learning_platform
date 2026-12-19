@@ -420,6 +420,8 @@ class RowIntervalGroup(BaseModel):
             not math.isfinite(self.normal_min)
             or not math.isfinite(self.normal_max)
             or self.normal_max < self.normal_min
+            or not math.isfinite(self.normal_min_error_bound)
+            or not math.isfinite(self.normal_max_error_bound)
         ):
             raise ValueError("row normal interval bounds must be finite and ordered")
         if tuple(sorted(set(self.member_observation_ids))) != self.member_observation_ids:
@@ -493,9 +495,26 @@ class RowHypothesis(BaseModel):
         for pair in self.pairwise_measurements:
             first = group_by_id[pair.first_interval_group_id]
             second = group_by_id[pair.second_interval_group_id]
-            overlap = min(first.normal_max, second.normal_max) - max(first.normal_min, second.normal_min)
-            if overlap <= 0 or not math.isclose(pair.normal_interval_overlap, overlap):
-                raise ValueError("row pair measurement differs from writing-frame normal intervals")
+            overlap_lower = min(
+                first.normal_max - first.normal_max_error_bound,
+                second.normal_max - second.normal_max_error_bound,
+            ) - max(
+                first.normal_min + first.normal_min_error_bound,
+                second.normal_min + second.normal_min_error_bound,
+            )
+            overlap_upper = min(
+                first.normal_max + first.normal_max_error_bound,
+                second.normal_max + second.normal_max_error_bound,
+            ) - max(
+                first.normal_min - first.normal_min_error_bound,
+                second.normal_min - second.normal_min_error_bound,
+            )
+            if (
+                overlap_upper <= 0
+                or not math.isclose(pair.normal_interval_overlap_lower, overlap_lower)
+                or not math.isclose(pair.normal_interval_overlap_upper, overlap_upper)
+            ):
+                raise ValueError("row pair measurement differs from propagated normal intervals")
         return self
 
 
@@ -1943,7 +1962,7 @@ def _row_hypotheses_for_group(
     """Build row cliques from one exact owner/region writing frame."""
     def normal_interval(
         observation: SpatialObservation,
-    ) -> tuple[float, float] | None:
+    ) -> tuple[float, float, float] | None:
         points: tuple[tuple[float, float], ...]
         if (
             frame.basis_kind == "provider_quad_common"
@@ -1965,7 +1984,10 @@ def _row_hypotheses_for_group(
                 if not math.isfinite(local_v):
                     return None
                 projected.append(local_v)
-            return min(projected), max(projected)
+            error = frame.absolute_numeric_error_bound
+            if error is None or not math.isfinite(error):
+                return None
+            return min(projected), max(projected), error
         if frame.basis_kind == "direction_only" and observation.bounds is not None:
             x0, y0, x1, y1 = observation.bounds
             nx, ny = frame.normal_basis
@@ -1973,15 +1995,22 @@ def _row_hypotheses_for_group(
                 x0 * nx + y0 * ny, x1 * nx + y0 * ny,
                 x0 * nx + y1 * ny, x1 * nx + y1 * ny,
             )
-            return min(values), max(values)
+            error = frame.absolute_numeric_error_bound
+            if error is None or not math.isfinite(error):
+                return None
+            return min(values), max(values), error
         return None
 
-    intervals = {
+    interval_measurements = {
         item.observation_id: interval
         for item in observations
         if item.coordinate_space == frame.coordinate_space
         and (interval := normal_interval(item)) is not None
         and interval[1] > interval[0]
+    }
+    intervals = {
+        observation_id: (values[0] - values[2], values[1] + values[2])
+        for observation_id, values in interval_measurements.items()
     }
     ordered = sorted(
         (item for item in observations if item.observation_id in intervals),
@@ -2043,11 +2072,11 @@ def _row_hypotheses_for_group(
         comparisons += len(members)
         if comparisons > comparison_budget:
             fail_frontier(tuple(sorted(members)))
-        interval_members: dict[tuple[float, float], list[str]] = defaultdict(list)
+        interval_members: dict[tuple[float, float, float], list[str]] = defaultdict(list)
         for observation_id in members:
-            interval_members[intervals[observation_id]].append(observation_id)
+            interval_members[interval_measurements[observation_id]].append(observation_id)
         interval_groups: list[RowIntervalGroup] = []
-        for (top, bottom), observation_ids in sorted(interval_members.items()):
+        for (top, bottom, error_bound), observation_ids in sorted(interval_members.items()):
             sorted_ids = tuple(sorted(observation_ids))
             group_payload = {
                 "archive_id": spatial_map.archive_id,
@@ -2057,6 +2086,8 @@ def _row_hypotheses_for_group(
                 "writing_frame_id": frame.frame_id,
                 "normal_min": top,
                 "normal_max": bottom,
+                "normal_min_error_bound": error_bound,
+                "normal_max_error_bound": error_bound,
                 "member_observation_ids": sorted_ids,
                 "rule_version": RELATIONSHIP_RULE_VERSION,
             }
@@ -2065,6 +2096,8 @@ def _row_hypotheses_for_group(
             ).encode("utf-8")).hexdigest()
             interval_groups.append(RowIntervalGroup(
                 group_id=group_id, normal_min=top, normal_max=bottom,
+                normal_min_error_bound=error_bound,
+                normal_max_error_bound=error_bound,
                 member_observation_ids=sorted_ids,
             ))
         pair_measurements: list[RowPairMeasurement] = []
@@ -2076,14 +2109,28 @@ def _row_hypotheses_for_group(
                 fail_frontier(tuple(sorted(
                     (*members, first.group_id, second.group_id)
                 )))
-            overlap = min(first.normal_max, second.normal_max) - max(first.normal_min, second.normal_min)
-            if overlap <= 0:
-                raise ValueError("writing-frame row clique requires positive normal-interval overlap")
+            overlap_lower = min(
+                first.normal_max - first.normal_max_error_bound,
+                second.normal_max - second.normal_max_error_bound,
+            ) - max(
+                first.normal_min + first.normal_min_error_bound,
+                second.normal_min + second.normal_min_error_bound,
+            )
+            overlap_upper = min(
+                first.normal_max + first.normal_max_error_bound,
+                second.normal_max + second.normal_max_error_bound,
+            ) - max(
+                first.normal_min - first.normal_min_error_bound,
+                second.normal_min - second.normal_min_error_bound,
+            )
+            if overlap_upper <= 0:
+                raise ValueError("writing-frame row clique requires possible normal-interval overlap")
             pair_measurements.append(RowPairMeasurement(
                 first_interval_group_id=first.group_id,
                 second_interval_group_id=second.group_id,
-                normal_interval_overlap=overlap,
-                normal_interval_gap=0.0,
+                normal_interval_overlap_lower=overlap_lower,
+                normal_interval_overlap_upper=overlap_upper,
+                disposition="confirmed" if overlap_lower > 0 else "ambiguous",
             ))
         hypotheses.append(RowHypothesis(
             hypothesis_id=_row_hypothesis_id(
