@@ -2202,7 +2202,7 @@ The `SD05ProductionAdmission` registry must contain explicit maps for production
 | `sd05.expression.script_attachment.prescript_anchor.v1` | `prescript_anchor`, `prescript_operand_list`, `script_base` | Conditional root; requires `sd06.script_attachment`; anchor is syntax evidence only. |
 | `sd05.expression.script_attachment.prescript_anchor_both.v1` | `prescript_anchor`, `prescript_operand_list`, `script_base`, `script_operand_list` | Conditional root; requires `sd06.script_attachment`; preserves both pre- and post-script operands. |
 | `sd05.prescript.anchor.empty_group.v1` | `delimiter_open`, `delimiter_close` marker references | Structural component; consumes two actual brace terminals and no operand. |
-| `sd05.expression.indexed_radical.v1` | `radical_index` (`ScriptOperand`), `radicand` (with `@radical` marker between) | Requires both script attachment and radical scope. Index is a child of the radical, not a child of the radicand. |
+| `sd05.expression.indexed_radical.v1` | RHS index 0 `@script` terminal → `radical_index` token role; RHS index 1 `@radical` → `radical_sign` marker; RHS index 2 `Expression` child → `radicand` | Requires both script attachment and radical scope. The current production has no `ScriptOperand` nonterminal: do not fabricate an index child parse root. A multi-token/bracketed index requires a separately versioned production with an explicit expression child and its own admission map. |
 | `sd05.expression.radical.v1` | `radicand` (with `@radical` marker) | Radical sign is a marker observation; do not consume it as radicand text. |
 | `sd05.array.separated_entries.v1`, `.bracket.v1` | `array_entry` ordinals 0,1 | Delimiter/comma markers are source evidence. Extend recursive list with `entry[i]`; array membership remains conditional. |
 | `sd05.array.entry_tail.single.v1` | `array_entry` ordinal 1 | Nonempty base tail; component only. |
@@ -2293,6 +2293,7 @@ These are rhs_token_role_map entries. Indices are zero-based and refer to the ex
 | sd05.chemistry.stoichiometric_coefficient.v1, sd05.chemistry.reaction_side.species_coefficient.v1 | 0 → stoichiometric_coefficient |
 | sd05.chemistry.formula_group.multiplier.v1 | 1 → formula_group_multiplier |
 | sd05.chemistry.formula_composition.unpositioned.v1, sd05.chemistry.formula_composition.unpositioned_suffix.v1 | 1 → atom_count_script |
+| sd05.expression.indexed_radical.v1 | 0 → radical_index |
 | sd05.expression.nary.pair.v1 | 0,2 → nary_term ordinals 0,1 |
 | sd05.expression.nary.sequence.v1 | 0,2,4 → nary_term ordinals 0,1,2 |
 | sd05.physics_style.F_ma.v1 | 0 → physics_symbol; 2 → identifier |
@@ -2368,6 +2369,30 @@ These are rhs_marker_role_map entries. Indices are zero-based. A marker terminal
 | sd05.quantity.unit_product.v1 | 1 → multiplicative_operator |
 | sd05.quantity.unit_power.v1 | 1 → power_marker |
 | sd05.quantity.unit_operation.v1 | 1 → division_marker |
+
+##### 6.5.4.3 Deterministic nonterminal child-role index resolution
+
+The first table in §6.5.4 gives each semantic production's **ordered child-role sequence**; §§6.5.4.1–.2 give the exact terminal-token and terminal-marker RHS indices. To materialize the exact `rhs_child_role_map` without guesswork, apply this rule to the exact ordered `GrammarProduction.rhs` tuple from the pinned source grammar:
+
+1. Apply the production's explicit `rhs_token_role_map` and `rhs_marker_role_map` entries first. These entries must point to terminal symbols (the RHS symbol begins with `@`). They are not child positions.
+2. Enumerate the remaining RHS positions whose symbols are nonterminals (do not begin with `@`) in ascending RHS-index order.
+3. Read the production's ordered child-role sequence from the first §6.5.4 table, excluding roles already explicitly mapped as terminal tokens or markers. Zip the remaining nonterminal RHS positions to the remaining child roles in order. The resulting tuples are the exact `rhs_child_role_map`; assign each listed ordinal exactly as written in that role summary. This is a deterministic positional rule, not inference from `node_kind` or family.
+4. If the production has no semantic child-role sequence, map every remaining nonterminal to `untyped_child[i]`. If the number of remaining nonterminals and remaining child roles differs, the registry is invalid and startup must fail; do not guess, drop a child or silently mark a required role optional.
+5. A transparent wrapper is handled by its explicit `TRANSPARENT_WRAPPER` disposition and one-child validation; it is not assigned a semantic role merely because it wraps a structural root.
+
+**Worked exact mappings against the current source RHS:**
+
+| Production ID | Exact RHS | Resulting `rhs_child_role_map` |
+|---|---|---|
+| `sd05.expression.radical.v1` | `("@radical", "Expression")` | `((1, radicand, 0),)` |
+| `sd05.expression.indexed_radical.v1` | `("@script", "@radical", "Expression")` | `((2, radicand, 0),)`; RHS index 0 is `radical_index` token; index 1 is `radical_sign` marker |
+| `sd05.calculus.integral_bounds.v1` | `("@lower_marker", "Expression", "@upper_marker", "Expression")` | `((1, lower_limit, 0), (3, upper_limit, 0))` |
+| `sd05.array.separated_entries.v1` | `("@open_paren", "Expression", "@comma", "Expression", "@close_paren")` | `((1, array_entry, 0), (3, array_entry, 1))` |
+| `sd05.array.entry_tail.append.v1` | `("ArrayEntryTail", "@comma", "Expression")` | `((0, array_entry_list, 0), (2, array_entry, 1))` |
+| `sd05.operator.application.v1` | `("@large_operator", "@lower_marker", "@open_brace", "Relation", "@close_brace", "@upper_marker", "Expression", "Expression")` | `((3, operator_body_relation, 0), (6, operator_upper_limit, 0), (7, operator_body, 0))` |
+| `sd05.function.argument_list.pair.v1` | `("Expression", "@comma", "Expression")` | `((0, function_argument, 0), (2, function_argument, 1))` |
+
+The examples are normative. The same procedure is applied to every semantic production in the 171-entry target manifest; the complete generated registry is validated against the exact source RHS at startup and in a test that compares every RHS position. A role summary that cannot be reconciled with the pinned source grammar is a design defect requiring this document to be corrected before implementation; it is not permission for the coding agent to improvise.
 
 **Registry validation:** for every production, every RHS index is assigned exactly once to one of rhs_child_role_map, rhs_token_role_map or rhs_marker_role_map. No index may be duplicated or omitted. The validator checks that child entries point to nonterminals, token/marker entries point to terminals, and the referenced NotationStructureComponentRole/NotationMarkerRole exists. Any mismatch is a grammar-startup error. For productions not listed in the semantic maps, assign untyped_child[i], untyped_token[i] or untyped_marker[i]; such positions remain provenance-bearing but cannot satisfy a structural prerequisite or accepted semantic role.
 
