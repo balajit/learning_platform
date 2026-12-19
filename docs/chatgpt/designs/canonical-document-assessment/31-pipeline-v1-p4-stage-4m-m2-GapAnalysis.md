@@ -645,7 +645,7 @@ This section removes remaining ambiguity about where the proposed records live a
 #### 5.9.2 Exact parser component-role and geometry-marker vocabularies
 
 Replace the current generic `GeometrySeededParseRequest.component_role` Literal atomically; do not retain `source`, `target`, `base`, `script`, `numerator`, `denominator`, `row_member`, `attachment`, `component` or `evidence` as compatibility roles. Define `ParseComponentRole` once in `notation_grammar.py` and import it in `notation_reconstruction.py`:
-`general_expression`, `general_relation`, `script_base`, `script_operand`, `fraction_numerator`, `fraction_denominator`, `radical_index`, `radicand`, `accent_base`, `operator_lower_limit`, `operator_upper_limit`, `operator_body`, `differential`, `array_entry`, `system_relation`, `function_argument`, `function_argument_list`, `sequence_term`, `vector_operand`, `set_predicate`, `set_domain`, `unit_expression`, `chemical_formula`, `formula_group`, `reaction_side`, `array_entry_list`, `system_relation_list`, `operator_bounds`, `operator_glyph`, `differential_marker`.
+`general_expression`, `general_relation`, `script_base`, `script_operand`, `script_operand_list`, `prescript_operand_list`, `fraction_numerator`, `fraction_denominator`, `radical_index`, `radicand`, `accent_base`, `operator_lower_limit`, `operator_upper_limit`, `operator_body`, `differential`, `array_entry`, `system_relation`, `function_argument`, `function_argument_list`, `sequence_term`, `vector_operand`, `set_predicate`, `set_domain`, `unit_expression`, `chemical_formula`, `formula_group`, `reaction_side`, `array_entry_list`, `system_relation_list`, `operator_bounds`, `operator_glyph`, `differential_marker`.
 
 A geometry-seeded parse request is text-token-only and carries one exact role, parent hypothesis ID, source token interval, owner path, coordinate space, grammar version and policy digest. Geometry-only P2 observations are not parse requests. Define `NotationGeometryEvidenceRole` in `notation_evidence.py` with `fraction_bar`, `radical_sign`, `radical_vinculum`, `accent_mark`, `delimiter_open`, `delimiter_close`, `vector_stroke`, `integral_glyph`, `differential_mark`, `ellipsis_marker`, `relation_marker`. Store each marker as a frozen `NotationMarkerRoleReference(source_observation_id, role, coordinate_space, owner_path, geometry_evidence_id)` on `NotationStructureHypothesis`; `marker_observation_ids` must exactly equal the IDs in these references.
 
@@ -1704,7 +1704,7 @@ A production whose LHS belongs to more than one semantic group receives the unio
 | `DifferentialTerm` | `general_expression`, `differential` |
 | `DifferentialAttachment` | `differential` |
 | `DifferentialAtom` | `differential_marker` |
-| `ArgumentList` | `function_argument_list` |
+| `ArgumentList` | `function_argument_list` |\n| `ScriptOperandList` | `script_operand_list`, `prescript_operand_list` |
 | `ArrayEntryTail` | `array_entry_list` |
 | `SystemRelationTail` | `system_relation_list` |
 | `IntegralBounds` | `operator_bounds` |
