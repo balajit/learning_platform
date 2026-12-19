@@ -1023,6 +1023,13 @@ def build_page_spatial_map(
                                     f"text span {source_id} contains a malformed RAWDICT character"
                                 )
                             character = raw_char.get("c")
+                            style = record.get("style", {})
+                            style_font = (
+                                style.get("font") if isinstance(style, Mapping) else None
+                            )
+                            rawdict_font_name = (
+                                style_font if isinstance(style_font, str) else None
+                            )
                             observations.append(_observation(
                                 archive_id=archive.archive_id,
                                 page_number=page_number,
@@ -1036,6 +1043,9 @@ def build_page_spatial_map(
                                 origin=_origin(raw_char.get("origin")),
                                 bounds=_bounds(raw_char.get("bbox")),
                                 coordinate_space=coordinate_space,
+                                attributes={
+                                    "rawdict_font_name": rawdict_font_name,
+                                },
                             ))
                 continue
 
