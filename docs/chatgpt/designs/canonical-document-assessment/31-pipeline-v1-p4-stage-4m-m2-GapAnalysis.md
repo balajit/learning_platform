@@ -1684,6 +1684,8 @@ Invalid context/role combinations are configuration errors. Add `admission_conte
 
 Use the frozen `ParseComponentRole` enum defined in 5.9.2. Every `SD05ProductionAdmission` entry stores an explicit expanded `allowed_component_roles` tuple. It may reference a role group in source, but the registry's validated runtime entry must contain the complete role tuple. No wildcard role.
 
+A production whose LHS belongs to more than one semantic group receives the union of those groups' roles (for example, `Equation` is both expression-valued and relation-valued; `ChemicalFormula` is expression-valued and chemical-formula-valued). The union is materialized in the immutable registry entry and validated at startup.
+
 | Root node-kind/nonterminal group | Allowed component roles |
 |---|---|
 | Expression-valued roots: `Expression`, `Equation`, `Definition`, `Constraint`, `Quantity`, `ChemicalFormula`, `ChemicalReaction`, `SetExpression`, `SetBuilder`, `SetRelation`, `QuantifiedExpression`, `VectorExpression`, `ArrayCandidate`, `SystemCandidate`, `SequenceCandidate`, `NaryExpression`, `FunctionComposition`, function application roots, `Radical`, `CalculusExpression`, `CalculusPrimary`, `LargeOperatorApplication`, `PhysicsPattern` | `general_expression`, `script_operand`, `fraction_numerator`, `fraction_denominator`, `radical_index`, `radicand`, `accent_base`, `operator_lower_limit`, `operator_upper_limit`, `operator_body`, `array_entry`, `function_argument`, `sequence_term`, `vector_operand`, `set_domain` |
