@@ -505,6 +505,7 @@ The goal is bounded *candidate recall*, not a bounded number of guesses followed
 | `materialize_sd05_earley_result` | 20,000 derivation combinations; depth 64; 64 AST alternatives/span | Keep derivation work, depth and projection caps independent; report all hit limits, not only the first. |
 | `_neutral_script_attachment_candidates` | 256 base alternatives per script group | Current code builds the full `base_groups` dictionary before checking 256. This bounds output but not enumeration work or memory. Fix by counting before insertion and stop at the cap. |
 | `reconstruct_notation_jointly` | 128 geometry-seeded requests; 64 tokens/request | Current loop records unprocessed candidate IDs when the request cap or token cap is reached. Preserve that behavior and include an explicit incomplete report in the result identity. |
+| `_build_joint_graph` | 4,096 nodes; 16,384 retained edges; 1,000,000 edge attempts (new engineering cap) | Replace unbounded edge accumulation with deterministic streaming top-K; count attempts before edge evaluation; report omitted edge count/digest and unprocessed frontier; incomplete graph cannot authorize unique acceptance. |
 | Joint structural tuple enumeration (new shared budget) | 100,000 tuple attempts/page (engineering resource cap) | Shared across scripts, fractions, radicals, accents, arrays, systems and operators; count before constructing each tuple; on exhaustion retain alternatives and mark the joint result incomplete. |
 
 
