@@ -57,6 +57,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationScopeQualification,
     _relationship_graph_identity_digest,
     build_notation_relationship_graph,
+    _glyph_local_pair_measurements,
     require_global_resolution_scope,
 )
 from learning_platform.pipeline.v1.specialists.notation_claims import build_notation_claims
@@ -3749,6 +3750,49 @@ def test_g03_glyph_local_pair_measurements_are_bounded_and_source_derived(
         <= item.measurements["glyph_local_v_upper"]
         for item in local_pairs
     )
+
+    selected = None
+    for base in available:
+        for child in available:
+            if base.observation_id == child.observation_id:
+                continue
+            values, labels = _glyph_local_pair_measurements(base, child)
+            if labels.get("glyph_local_frame_status") == "available":
+                selected = (base, child, values)
+                break
+        if selected is not None:
+            break
+    assert selected is not None
+    base, child, original = selected
+    angle = 0.37
+    scale = 2.75
+    cosine, sine = math.cos(angle), math.sin(angle)
+
+    def transformed(observation):
+        geometry = observation.glyph_geometry
+        assert geometry is not None and geometry.corners_ul_ur_ll_lr is not None
+        corners = tuple(
+            (
+                scale * (x * cosine - y * sine) + 1200.0,
+                scale * (x * sine + y * cosine) - 340.0,
+            )
+            for x, y in geometry.corners_ul_ur_ll_lr
+        )
+        return observation.model_copy(update={
+            "glyph_geometry": geometry.model_copy(update={
+                "corners_ul_ur_ll_lr": corners,
+            })
+        })
+
+    transformed_values, transformed_labels = _glyph_local_pair_measurements(
+        transformed(base), transformed(child)
+    )
+    assert transformed_labels["glyph_local_frame_status"] == "available"
+    for key in (
+        "glyph_local_u", "glyph_local_v",
+        "child_to_base_width_ratio", "child_to_base_height_ratio",
+    ):
+        assert transformed_values[key] == pytest.approx(original[key], rel=1e-9, abs=1e-9)
 
 
 def test_g04_policy_context_is_immutable_and_missing_font_metrics_are_unavailable(
