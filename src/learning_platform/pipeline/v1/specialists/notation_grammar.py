@@ -26,7 +26,7 @@ from .notation_earley import (
 )
 
 
-GRAMMAR_VERSION = "sd05-compositional-1.18"
+GRAMMAR_VERSION = "sd05-compositional-1.19"
 CONVENTION_PROFILE_VERSION = "sd05-conventions-1.13"
 PARSER_VERSION = "bounded-earley-sppf-1.6"
 
@@ -275,6 +275,36 @@ def build_sd05_token_lattice(
         width = max(1, len(token.text))
         end = position + width
         kinds = _sd05_terminal_kinds(token)
+
+        # A unit symbol followed immediately by a numeral or script glyph is
+        # not sufficient evidence to reinterpret the unit as a variable and
+        # manufacture generic juxtaposition/script syntax (for example m2 or
+        # m²). Keep the unit terminal; an explicit operator/context can still
+        # license the identifier alternative in other expressions.
+        if (
+            "unit_candidate" in token.kinds
+            and token_index + 1 < len(tokens)
+            and not tokens[token_index + 1].gap_before
+            and set(tokens[token_index + 1].kinds).intersection({
+                "number_candidate", "script_character_candidate",
+            })
+        ):
+            kinds = tuple(
+                kind for kind in kinds
+                if kind not in {"identifier", "identifier_adjacent"}
+            )
+
+        # A superscript glyph immediately following a unit candidate is not
+        # an SD-06 script-attachment seed. V1 has no qualified unit-script
+        # semantics here; do not route it through generic script syntax.
+        if (
+            "script_character_candidate" in token.kinds
+            and token_index > 0
+            and "unit_candidate" in tokens[token_index - 1].kinds
+            and not token.gap_before
+        ):
+            kinds = tuple(kind for kind in kinds if kind != "script")
+
         if fma_template and token_index == 0:
             kinds = tuple(sorted(set(kinds) | {"physics_force_symbol"}))
         if fma_template and token_index == 2:
