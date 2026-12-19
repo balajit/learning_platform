@@ -1694,7 +1694,8 @@ A production whose LHS belongs to more than one semantic group receives the unio
 | `ChemicalFormula` | `chemical_formula`, `general_expression` |
 | `FormulaGroup` | `formula_group` |
 | `ReactionSide` | `reaction_side` |
-| `DifferentialTerm`, `DifferentialAttachment` | `differential` |
+| `DifferentialTerm` | `general_expression`, `differential` |
+| `DifferentialAttachment` | `differential` |
 | `DifferentialAtom` | `differential_marker` |
 | `ArgumentList` | `function_argument_list` |
 | `ArrayEntryTail` | `array_entry_list` |
