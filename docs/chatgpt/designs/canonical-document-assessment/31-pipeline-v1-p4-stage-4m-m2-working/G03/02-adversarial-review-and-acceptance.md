@@ -1,0 +1,190 @@
+# G03 implementation sketch, worked tests, and adversarial closure
+
+This file is subordinate to [01-bounded-geometry-contract.md](01-bounded-geometry-contract.md). It makes the numerical operations executable in the existing `notation_evidence.py` and `notation_relationships.py` modules. Snippets are implementation sketches; no application code was changed or tests executed in this design task.
+
+## 1. Repository-aligned numerical helpers
+
+Keep these private helpers in `notation_relationships.py`; keep the Pydantic evidence record and RAWDICT derivation in `notation_evidence.py`. No NumPy dependency is required for a 2×2 solve.
+
+```python
+from __future__ import annotations
+
+import math
+import sys
+from collections.abc import Sequence
+
+Point = tuple[float, float]
+Quad = tuple[Point, Point, Point, Point]  # ul, ur, ll, lr
+Interval = tuple[float, float]
+
+
+def _quad_basis_metrics(quad: Quad) -> tuple[Point, Point, float, float] | None:
+    """Return u, v, det, condition number after numerical-only validation."""
+    if not all(math.isfinite(c) for point in quad for c in point):
+        return None
+    ul, ur, ll, lr = quad
+    u = (ur[0] - ul[0], ur[1] - ul[1])
+    v = (ll[0] - ul[0], ll[1] - ul[1])
+    det = u[0] * v[1] - v[0] * u[1]
+    if not math.isfinite(det) or det == 0.0:
+        return None
+
+    # Eigenvalues of A.T @ A, computed without a numerical library.
+    trace = u[0] ** 2 + u[1] ** 2 + v[0] ** 2 + v[1] ** 2
+    discriminant = max(0.0, trace * trace - 4.0 * det * det)
+    lambda_max = (trace + math.sqrt(discriminant)) / 2.0
+    if not math.isfinite(lambda_max) or lambda_max <= 0.0:
+        return None
+    sigma_max = math.sqrt(lambda_max)
+    # det(A) = sigma_max * sigma_min; avoids subtractive cancellation.
+    sigma_min = abs(det) / sigma_max
+    if not math.isfinite(sigma_min) or sigma_min <= 0.0:
+        return None
+    condition = sigma_max / sigma_min
+
+    eps = sys.float_info.epsilon
+    gamma_64 = (64.0 * eps) / (1.0 - 64.0 * eps)
+    relative_inverse_error = condition * gamma_64
+    if not math.isfinite(relative_inverse_error) or relative_inverse_error >= 1.0:
+        return None
+
+    predicted_lr = (ur[0] + ll[0] - ul[0], ur[1] + ll[1] - ul[1])
+    residual = math.hypot(lr[0] - predicted_lr[0], lr[1] - predicted_lr[1])
+    coordinate_scale = max(
+        1.0, *(abs(value) for point in quad for value in point),
+        math.hypot(*u), math.hypot(*v),
+    )
+    residual_bound = gamma_64 * coordinate_scale
+    if not math.isfinite(residual) or residual > residual_bound:
+        return None
+    return u, v, det, condition
+
+
+def _quad_local_point(point: Point, quad: Quad) -> Point | None:
+    """Solve A z = point-ul; no orthogonality assumption."""
+    metrics = _quad_basis_metrics(quad)
+    if metrics is None:
+        return None
+    u, v, det, _condition = metrics
+    dx, dy = point[0] - quad[0][0], point[1] - quad[0][1]
+    z0 = (dx * v[1] - v[0] * dy) / det
+    z1 = (u[0] * dy - dx * u[1]) / det
+    if not (math.isfinite(z0) and math.isfinite(z1)):
+        return None
+    return z0, z1
+
+
+def _divide_intervals(numerator: Interval, denominator: Interval) -> Interval | None:
+    """Conservative interval quotient; denominator must be strictly positive."""
+    dl, du = numerator
+    sl, su = denominator
+    if not all(math.isfinite(x) for x in (dl, du, sl, su)):
+        return None
+    if dl > du or sl <= 0.0 or sl > su:
+        return None
+    quotients = (dl / sl, dl / su, du / sl, du / su)
+    return min(quotients), max(quotients)
+```
+
+The residual check above is deliberately numerical-only. It does not assert that a provider's recovered quad is the original PDF text matrix. In production, persist the computed determinant, condition number, numeric-error interval and failure reason in `GlyphGeometryEvidence`; do not silently discard invalid raw corners.
+
+### Common row-frame basis
+
+For eligible quads in one exact owner/region/frame cohort, sign-align each `u_i` to `d` and `v_i` to `n`, then take componentwise medians. Glyph widths/heights legitimately vary, so frame-consistency residuals compare *unit-vector directions*, not raw edge lengths. Let `u_hat_i=u_i/||u_i||`, `v_hat_i=v_i/||v_i||`, and corresponding median-basis unit vectors `u_hat,v_hat`. The direction residuals are `abs(cross(u_hat_i,u_hat)` and `abs(cross(v_hat_i,v_hat))`; sign alignment requires positive dot products. A frame is numerically coherent only if each residual is within the combined propagated numerical-error bound for that quad and the median basis. This intentionally fails closed instead of inventing an empirical angle tolerance. Persist median/MAD as diagnostics; they do not widen the numeric-only acceptance bound.
+
+If that strict condition fails, mark the common quad frame ambiguous and use the permitted direction-only candidate fallback; do not cherry-pick an inlier subset. If a later independently qualified profile defines a geometric dispersion tolerance, that is a versioned empirical policy change, not a hidden constant in this helper.
+
+## 2. Worked test vectors
+
+```python
+def test_nonorthogonal_quad_uses_matrix_inverse() -> None:
+    quad = ((10.0, 20.0), (18.0, 24.0), (8.0, 26.0), (16.0, 30.0))
+    assert _quad_local_point((13.0, 18.0), quad) == (0.25, -0.5)
+
+    # A dot-product shortcut is observably wrong for this nonorthogonal basis.
+    delta = (3.0, -2.0)
+    u, v = (8.0, 4.0), (-2.0, 6.0)
+    dot_shortcut = (
+        (delta[0] * u[0] + delta[1] * u[1]) / (u[0] ** 2 + u[1] ** 2),
+        (delta[0] * v[0] + delta[1] * v[1]) / (v[0] ** 2 + v[1] ** 2),
+    )
+    assert dot_shortcut == (0.2, -0.45)
+    assert dot_shortcut != (0.25, -0.5)
+
+
+def test_interval_division_uses_all_four_endpoints() -> None:
+    result = _divide_intervals((-3.2, -2.8), (5.5, 6.5))
+    assert result is not None
+    assert math.isclose(result[0], -0.5818181818181818)
+    assert math.isclose(result[1], -0.4307692307692308)
+
+
+def test_zero_or_unknown_scale_is_unavailable() -> None:
+    assert _divide_intervals((-1.0, 1.0), (0.0, 2.0)) is None
+```
+
+The 45° AABB counterexample is a regression fixture: create a (10\times4) rectangle rotated 45°. Its exact quad normal extent is 4; projecting the four corners of its approximately (9.90\times9.90) AABB gives approximately 14. Direction-only fallback must contain the exact interval and be labelled conservative; it must not report 4 as if it were measured exactly.
+
+For row clique tests, compare the production sweep to a brute-force small-input oracle that enumerates all maximal cliques of positive interval overlap. For intervals `(0,10),(8,18),(16,26)`, expected memberships are `{a,b}` and `{b,c}`; `{a,b,c}` is not a clique. Add exact-touch `(0,10),(10,20)` as a negative case. This oracle is test-only; production must use the bounded sweep.
+
+## 3. Adversarial findings and corrections
+
+### A. A nearest-neighbor edge is not a semantic candidate boundary
+
+**Finding:** the existing nearest-projection and nearest-diagonal searches stop after the first eligible neighbor. If the nearest glyph is unrelated, a farther valid script base or operand can be omitted.
+
+**Correction:** retain those functions for adjacency evidence only. The resolver must enumerate all compatible same-owner parse roots/lexical suffixes under its existing family budgets. For every resolver-emitted pair, it may call a pure pair-measurement helper directly against the immutable `PageSpatialMap`; a neutral graph edge is useful provenance, not a prerequisite for preserving that semantic alternative. This respects the graph-before-tokenization dependency and avoids graph mutation.
+
+### B. A page-wide all-pairs graph is not an acceptable fix
+
+**Finding:** `n(n-1)/2` comparisons exhaust the existing one-million comparison budget at 1,415 observations. Dense pages fail closed before semantic work.
+
+**Correction:** use the bounded interval sweep for the declared neutral pair universe; charge comparison and edge budgets before work/allocation. Family-level resolver enumeration is separately bounded by the existing 256-per-script, 100,000-per-page base-candidate and joint-structure budgets. On any limit, retain an explicit incomplete/frontier outcome or fail closed according to the owning existing stage contract; never silently return a complete-looking truncated graph.
+
+### C. Row-frame basis and script-base basis are not interchangeable
+
+**Finding:** using the largest-font glyph as the row-frame reference makes row orientation/scale depend on a typography heuristic and can fail with mixed glyph sizes or contaminated large operators.
+
+**Correction:** row frame uses all eligible ordinary-text quads in one exact owner/region scope and robust componentwise basis medians; script pair frame uses the exact base glyph or grammar-selected unique anchor. The largest exact-font-size cohort identifies the descriptive ordinary-text scale population only. It is not a basis selector or semantic role selector.
+
+### D. Do not conflate the five uncertainty sources
+
+**Finding:** the current producer sets uncertainty unavailable. Treating the affine inverse's floating-point error as a provider bbox bound would manufacture confidence.
+
+**Correction:** retain separate numeric, provider, correspondence, baseline and empirical-coverage fields. The numeric inverse bound is deterministic; provider/correspondence/baseline remain unavailable until separately evidenced. Therefore a point estimate may exist while its bounded measurement interval does not.
+
+### E. The fallback precedence must be explicit
+
+**Finding:** early §5.2 text permits fallback to another cohort; later §5.7 and §5.5.3 require exact owner-line cohorts and forbid page-wide/other-line pooling.
+
+**Correction:** later reconciliation governs. No page or other-line fallback. Unknown raw font names map to default policy but remain separate cohort keys. Missing font size or nonpositive projected extent means normalized scale unavailable.
+
+### F. Do not overstate affine capability
+
+**Finding:** a recovered quad is not a captured PDF CTM. Shear, anisotropic scale, nested Form XObject transforms, derotation and reflection cannot be assumed preserved.
+
+**Correction:** report transform-class test outcomes. Translation/rotation/uniform scale are mandatory. Shear/anisotropic support is conditional on provider-quad preservation and passing tests. Reflection and unproven classes abstain. If the product requirement is *full original text-matrix/CTM invariance*, the current v6-only scope cannot satisfy it; that requires an owner-approved capture-scope reopening and is outside this G03 increment.
+
+### G. Resolve vertical-writing ambiguity without guessing
+
+**Finding:** the source text allows vertical writing in the row-frame design but the G03 fallback clause excludes unsupported vertical writing.
+
+**Correction:** quad-backed `wmode=1` is a supported target only with explicit vertical-writing fixtures and a numerically usable common basis. Direction-only `wmode=1` remains unavailable until those fixtures pass. No horizontal fallback is silently applied to vertical text.
+
+## 4. Test ownership and acceptance matrix
+
+| Contract | Existing test module | Required assertion |
+|---|---|---|
+| RAWDICT quad binding, runtime guard, budget frontier, evidence digest | `test_notation_evidence.py` | exact source locator and no P1/P2 identity change |
+| Quad basis, nonorthogonal solve, condition/error, direction fallback | `test_notation_relationships.py` | known-coordinate inverse and explicit abstentions |
+| Common basis, row interval sweep, writing modes, owner/region isolation | `test_notation_relationships.py` | brute-force oracle equivalence on small fixtures |
+| Generic pair sweep and nearest-neighbor counterexample | `test_notation_relationships.py` | bounded deterministic output; farther semantic alternative survives |
+| Script scale and M1-B non-promotion | `test_notation_relationships.py` plus existing resolver tests | scale cohorts isolated; geometry-only attachment unresolved |
+
+Required metamorphic fixtures: translation, rotation, uniform scale; common shear/anisotropic transform only when recovered quads demonstrably preserve it; reflection must abstain. Shuffle observation input order and require identical frame IDs, memberships, graph IDs and evidence digests.
+
+## 5. Acceptance decision
+
+G03 is design-complete **only for the bounded contract** in the parent file: derive v6-backed quads, produce numerically bounded local measurements where possible, retain conservative direction-only candidates, generalize row hypotheses, measure owner-scoped neutral pairs under explicit budgets, and abstain where evidence is insufficient.
+
+Not part of closure: application implementation, runtime fixture qualification, provider error-model qualification, arbitrary original-CTM invariance, reflection support, M1-B script attachment qualification, or semantic threshold promotion. Those remain explicit implementation/qualification gates. No application source or immutable generated baseline is changed by these design commits.
