@@ -704,6 +704,23 @@ class NotationRelationshipGraph(BaseModel):
         if len(row_ids) != len(set(row_ids)):
             raise ValueError("relationship graph contains duplicate row hypotheses")
         row_membership_counts: dict[str, int] = defaultdict(int)
+        frame_by_id = {item.frame_id: item for item in self.writing_frames}
+        for row in self.row_hypotheses:
+            frame = frame_by_id.get(row.writing_frame_id)
+            if (
+                frame is None or frame.status != "available"
+                or frame.basis_kind != row.writing_frame_mode
+                or frame.coordinate_space != row.coordinate_space
+                or not set(row.member_observation_ids).issubset(
+                    frame.contributing_observation_ids
+                )
+            ):
+                raise ValueError("row hypothesis differs from its common writing-frame evidence")
+            if row.owner_scope != "single_owner" or any(
+                attribution_by_id[item].owner_path != frame.owner_path
+                for item in row.member_observation_ids
+            ):
+                raise ValueError("writing-frame row hypotheses cannot cross canonical owners")
         for row in self.row_hypotheses:
             for observation_id in row.member_observation_ids:
                 row_membership_counts[observation_id] += 1
@@ -2746,15 +2763,25 @@ def build_notation_relationship_graph(
                     existing_candidate_count=len(candidates),
                 )
 
-        if coordinate_space == page_coordinate_space:
-            hypotheses, used = _row_hypotheses_for_group(
-                spatial_map,
-                coordinate_space,
-                members,
-                comparison_budget=max_geometry_comparisons - geometry_comparisons,
-            )
-            geometry_comparisons += used
-            row_hypotheses.extend(hypotheses)
+    observations_by_id = {
+        item.observation_id: item for item in spatial_map.observations
+    }
+    for frame in writing_frames:
+        if frame.status != "available":
+            continue
+        frame_members = [
+            observations_by_id[item]
+            for item in frame.contributing_observation_ids
+            if item in observations_by_id
+        ]
+        hypotheses, used = _row_hypotheses_for_group(
+            spatial_map,
+            frame,
+            frame_members,
+            comparison_budget=max_geometry_comparisons - geometry_comparisons,
+        )
+        geometry_comparisons += used
+        row_hypotheses.extend(hypotheses)
 
     row_owner_scopes: list[RowHypothesis] = []
     for hypothesis in row_hypotheses:
