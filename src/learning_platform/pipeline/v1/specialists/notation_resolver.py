@@ -34,7 +34,7 @@ from learning_platform.pipeline.v1.specialists.notation_policy import (
 
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.9"
+RESOLVER_RULE_VERSION = "1.10"
 _GRAMMAR_LEXICAL_OPERAND = "sd05.lexical.operand_candidate.v1"
 
 StructureKind = Literal["fraction", "script_attachment"]
@@ -1248,6 +1248,11 @@ def _script_decisions(
             continue
         processed_tokens.add(script_token.token_id)
 
+        # Neutral geometry may retain a candidate, but it cannot emit an
+        # SD-05 relation decision without script grammar evidence.
+        if not script_candidate_ids_by_token.get(script_token.token_id):
+            continue
+
         script_members = sorted(
             observations_by_token.get(script_token.token_id, ()),
             key=lambda item: (item.source_order, item.observation_id),
@@ -1299,11 +1304,6 @@ def _script_decisions(
                     "reference and measurement-uncertainty bound qualify a raised/lowered decision"
                 ),
             ))
-            continue
-
-        # Geometry may justify recording an unresolved candidate, but it cannot
-        # authorize a semantic attachment without SD-05 script grammar evidence.
-        if not script_candidate_ids_by_token.get(script_token.token_id):
             continue
 
         offsets = [

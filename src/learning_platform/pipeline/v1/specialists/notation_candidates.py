@@ -39,7 +39,7 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
 
 
 CANDIDATE_PRODUCER = "notation_candidates"
-CANDIDATE_RULE_VERSION = "1.14"
+CANDIDATE_RULE_VERSION = "1.15"
 TOKEN_RULE_VERSION = "1.7"
 
 LexicalKind = Literal[
@@ -366,10 +366,16 @@ class NotationCandidate(BaseModel):
                 raise ValueError("complete-root source coverage must match grammar evidence")
         forest_by_id = {item.node_id: item for item in self.parse_forest_nodes}
         complete_tokens = set(self.grammar_evidence_token_ids)
+        # A packed partial root can span source tokens that were skipped by
+        # the grammar (for example, prose surrounding an inline equation).
+        # Only tokens in a materialized derivation are grammar evidence; the
+        # remaining forest inventory is retained as provenance, not coverage.
+        partial_root_ids = set(self.grammar_partial_root_node_ids)
         partial_root_tokens = {
             token_id
-            for root_id in self.grammar_partial_root_node_ids
-            for token_id in forest_by_id[root_id].token_ids
+            for alternative in self.parse_alternatives
+            if str(alternative.get("root_node_id", "")) in partial_root_ids
+            for token_id in cast(list[str], alternative.get("token_ids", []))
         } - complete_tokens
         all_forest_tokens = {
             token_id
@@ -1281,10 +1287,14 @@ def build_notation_candidate_set(
         )
         grammar_evidence_ids = set(grammar_evidence_token_ids)
         partial_root_ids = grammar_result.partial_root_node_ids
+        # Partial packed roots may span skipped prose. Attribute partial
+        # coverage only to tokens present in a materialized partial derivation.
+        partial_root_id_set = set(partial_root_ids)
         partial_token_ids = {
             token_id
-            for node_id in partial_root_ids
-            for token_id in cast(list[str], forest_by_id.get(node_id, {}).get("token_ids", []))
+            for alternative in parse_alternatives
+            if str(alternative.get("root_node_id", "")) in partial_root_id_set
+            for token_id in cast(list[str], alternative.get("token_ids", []))
         } - grammar_evidence_ids
         all_forest_token_ids = {
             token_id
