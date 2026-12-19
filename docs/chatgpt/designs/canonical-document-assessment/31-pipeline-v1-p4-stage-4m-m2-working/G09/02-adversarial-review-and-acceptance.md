@@ -125,6 +125,9 @@ The production implementation must additionally validate exact parent drawing li
 A shared pure helper should calculate interval separation/overlap without an empirical cutoff:
 
 ~~~python
+import math
+
+
 def signed_interval_gap(
     marker: tuple[float, float],
     base: tuple[float, float],
@@ -181,8 +184,8 @@ These are required test contracts. They are not authored or executed by this doc
 
 ~~~python
 def test_combining_accent_uses_separate_non_consuming_marker_token():
-    tokens = tokenize_source_text("x\u0302")
-    base, marker_token = tokens
+    candidate_set = candidate_set_for_text_fixture("x\u0302")
+    base, marker_token = candidate_set.tokens
     assert (base.text, marker_token.text) == ("x", "\u0302")
     assert base.token_id != marker_token.token_id
     assert base.source_range_address_id == marker_token.source_range_address_id
@@ -195,7 +198,8 @@ def test_combining_accent_uses_separate_non_consuming_marker_token():
 
 
 def test_unicode_normalization_is_never_applied():
-    base, marker_token = tokenize_source_text("e\u0301")
+    candidate_set = candidate_set_for_text_fixture("e\u0301")
+    base, marker_token = candidate_set.tokens
     marker = marker_from_token(marker_token, codepoint_range=(0, 1))
     assert base.text == "e"
     assert marker_token.text == "\u0301"
@@ -205,14 +209,27 @@ def test_unicode_normalization_is_never_applied():
 
 
 def test_combining_marker_token_remains_grammar_unconsumed_but_is_structurally_accounted():
-    base, marker_token = tokenize_source_text("x\u0302")
-    candidate = build_notation_candidate_set((base, marker_token))
-    assert marker_token.token_id in candidate.unconsumed_token_ids
+    candidate_set = candidate_set_for_text_fixture("x\u0302")
+    base, marker_token = candidate_set.tokens
+    line_candidate = next(
+        item for item in candidate_set.candidates
+        if marker_token.token_id in item.token_ids
+    )
+    assert marker_token.token_id in line_candidate.unconsumed_token_ids
     hypothesis = build_unicode_accent_hypothesis(base, marker_token)
     assert hypothesis.marker.source_token_id == marker_token.token_id
     assert hypothesis.marker.consuming is False
     assert hypothesis.base_assignment.expression_source_token_ids == (base.token_id,)
     assert hypothesis.source_token_ids == (base.token_id, marker_token.token_id)
+
+
+def test_stacked_combining_marks_keep_individual_ranges_and_source_order():
+    candidate_set = candidate_set_for_text_fixture("x\u0302\u0307")
+    base, marker_token = candidate_set.tokens
+    assert marker_token.text == "\u0302\u0307"
+    markers = marker_references_from_token(marker_token)
+    assert [item.source_text_codepoint_range for item in markers] == [(0, 1), (1, 2)]
+    assert [item.source_observation_id for item in markers] == list(marker_token.source_observation_ids)
 
 
 def test_wide_overline_keeps_single_and_composite_bases():
