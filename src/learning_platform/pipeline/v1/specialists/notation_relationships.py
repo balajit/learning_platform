@@ -808,7 +808,7 @@ class NotationRelationshipGraph(BaseModel):
                 or frame.basis_kind != row.writing_frame_mode
                 or frame.coordinate_space != row.coordinate_space
                 or not set(row.member_observation_ids).issubset(
-                    frame.contributing_observation_ids
+                    frame.scope_observation_ids
                 )
             ):
                 raise ValueError("row hypothesis differs from its common writing-frame evidence")
@@ -2005,13 +2005,18 @@ def _row_hypotheses_for_group(
         observation: SpatialObservation,
     ) -> tuple[float, float, float] | None:
         points: tuple[tuple[float, float], ...]
-        if (
-            frame.basis_kind == "provider_quad_common"
-            and observation.glyph_geometry is not None
-            and observation.glyph_geometry.status == "available"
-            and observation.glyph_geometry.corners_ul_ur_ll_lr is not None
-        ):
-            points = observation.glyph_geometry.corners_ul_ur_ll_lr
+        if frame.basis_kind == "provider_quad_common":
+            if (
+                observation.glyph_geometry is not None
+                and observation.glyph_geometry.status == "available"
+                and observation.glyph_geometry.corners_ul_ur_ll_lr is not None
+            ):
+                points = observation.glyph_geometry.corners_ul_ur_ll_lr
+            elif observation.bounds is not None:
+                x0, y0, x1, y1 = observation.bounds
+                points = ((x0, y0), (x1, y0), (x0, y1), (x1, y1))
+            else:
+                return None
             ux, uy = frame.along_basis
             vx, vy = frame.normal_basis
             determinant = ux * vy - uy * vx
@@ -3021,7 +3026,7 @@ def build_notation_relationship_graph(
             continue
         frame_members = [
             observations_by_id[item]
-            for item in frame.contributing_observation_ids
+            for item in frame.scope_observation_ids
             if item in observations_by_id
         ]
         hypotheses, used = _row_hypotheses_for_group(
