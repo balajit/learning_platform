@@ -1322,8 +1322,14 @@ def build_notation_candidate_set(
             len(cast(list[dict[str, object]], complete_root.get("alternatives", [])))
             if complete_root is not None else 0
         )
+        # Nested recognized spans are compositional structure, not competing
+        # interpretations (for example, an equation root containing an additive
+        # expression). Only overlapping, incomparable spans conflict. Equal-span
+        # alternatives are checked separately below.
         ambiguous_parse = any(
             left.intersection(right)
+            and not left.issubset(right)
+            and not right.issubset(left)
             for left in parse_spans for right in parse_spans if left != right
         ) or any(
             sum(
