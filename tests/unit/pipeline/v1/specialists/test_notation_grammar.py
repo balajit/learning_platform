@@ -1458,6 +1458,40 @@ def test_unpositioned_formula_digits_require_sd06_atom_count_evidence() -> None:
     )
 
 
+def test_nested_conditional_formula_productions_evaluate_each_occurrence() -> None:
+    production_id = "sd05.chemistry.formula_composition.unpositioned.v1"
+    prerequisite_id = "sd06.chemical_atom_count_attachment"
+    result = parse_notation_tokens(_tokens(
+        ("hydrogen", "H", "chemical_element_candidate"),
+        _number("first_count", "2"),
+        ("oxygen", "O", "chemical_element_candidate"),
+        _number("second_count", "3"),
+        ("nitrogen", "N", "chemical_element_candidate"),
+    ))
+
+    nested_alternatives = [
+        alternative for alternative in result.alternatives
+        if alternative.root.production_id == production_id
+        and sum(
+            node.production_id == production_id
+            for node in _walk_rhs_for_test(alternative.root)
+        ) > 1
+    ]
+    assert nested_alternatives
+    for alternative in nested_alternatives:
+        occurrence_spans = {
+            frozenset(node.token_ids)
+            for node in _walk_rhs_for_test(alternative.root)
+            if node.production_id == production_id
+        }
+        evaluated_spans = {
+            frozenset(evaluation.source_token_ids)
+            for evaluation in alternative.prerequisite_evaluations
+            if evaluation.prerequisite_id == prerequisite_id
+        }
+        assert occurrence_spans.issubset(evaluated_spans)
+
+
 def test_reaction_arrow_composes_chemical_species_candidates() -> None:
     tokens = _tokens(
         _number("two1", "2"), _identifier("h1", "H"),
