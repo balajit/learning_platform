@@ -42,7 +42,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 )
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.15"
+RESOLVER_RULE_VERSION = "1.16"
 _GRAMMAR_LEXICAL_OPERAND = "sd05.lexical.operand_candidate.v1"
 _MAX_NEUTRAL_BASE_ALTERNATIVES = 256
 
@@ -1236,14 +1236,6 @@ def _validate_structure_ownership(
                 source_observation_union.update(child.source_observation_ids)
                 claim_id_union.update(child.claim_ids)
 
-        for token_id, owners in local_direct_owners.items():
-            if len(owners) > 1:
-                for component in owners:
-                    add(
-                        "duplicate_direct_token_owner", owner_id=current_id,
-                        role=component.role, reference_id=token_id,
-                    )
-
         for marker in current.marker_role_references:
             observation = observations_by_id.get(marker.source_observation_id)
             if observation is None or observation.page_number != current.page_number:
@@ -1266,8 +1258,9 @@ def _validate_structure_ownership(
                     reference_id=marker.source_observation_id,
                 )
             if (
-                current.coordinate_space is not None
-                and marker.coordinate_space != current.coordinate_space
+                marker.coordinate_space != observation.coordinate_space
+                or (current.coordinate_space is not None
+                    and observation.coordinate_space != current.coordinate_space)
             ):
                 add(
                     "coordinate_mismatch", owner_id=current_id,
@@ -1287,6 +1280,7 @@ def _validate_structure_ownership(
                         reference_id=token.token_id,
                     )
                 leaves.add(token.token_id)
+                source_observation_union.update(token.source_observation_ids)
                 local_direct_owners[token.token_id].append(
                     NotationDirectComponentReference(
                         role=(
@@ -1307,6 +1301,14 @@ def _validate_structure_ownership(
                         reference_id=token.token_id,
                     )
                 claim_id_union.update(str(item.claim_id) for item in marker.claim_coverage)
+
+        for token_id, owners in local_direct_owners.items():
+            if len(owners) > 1:
+                for component in owners:
+                    add(
+                        "duplicate_direct_token_owner", owner_id=current_id,
+                        role=component.role, reference_id=token_id,
+                    )
 
         direct_owned_token_ids = set(local_direct_owners)
         for child_id, child_leaves in child_leaf_sets.items():
@@ -1414,7 +1416,11 @@ def _validate_structure_ownership(
             continue
         other_leaves = recursive_cache.get(other_id)
         if other_leaves is None:
+            # Derive competing coverage without importing that alternative's
+            # local validation failures into this root's result.
+            prior_violation_count = len(violations)
             other_leaves = visit(other_id)
+            del violations[prior_violation_count:]
         overlap = root_leaves.intersection(other_leaves)
         if overlap:
             for token_id in sorted(overlap):
