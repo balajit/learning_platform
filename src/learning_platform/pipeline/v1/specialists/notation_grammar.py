@@ -2673,7 +2673,7 @@ def materialize_sd05_earley_result(
             descendant_id = descendant.production_id
             descendant_entry = SD05_PRODUCTION_ADMISSION.get(descendant_id)
             if (
-                descendant_id == production_id
+                descendant is node
                 or descendant_id == "sd05.lexical.identifier_alternative.v1"
                 or descendant_entry is None
                 or descendant_entry.disposition not in {
