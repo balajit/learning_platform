@@ -1279,8 +1279,8 @@ def _grammar_script_root_hypotheses(
         "sd05.expression.additive.binary.v1": (
             "nary_expression",
             (("child", "additive_left_operand", "role_only_projection", "additive_left_operand"),
-             ("child", "additive_right_operand", "role_only_projection", "additive_right_operand"),
-             ("marker", "additive_operator", None, None)),
+             ("marker", "additive_operator", None, None),
+             ("child", "additive_right_operand", "role_only_projection", "additive_right_operand")),
             (("additive_left_operand", "additive_left_operand"),
              ("additive_right_operand", "additive_right_operand")),
             ("additive_operator",),
