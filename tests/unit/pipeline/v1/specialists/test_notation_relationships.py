@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 import subprocess
 import sys
@@ -72,6 +73,8 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationRelationshipCandidate,
     NotationRelationshipGraph,
     NotationScopeQualification,
+    _drawing_candidate_evidence,
+    _drawing_parent_index,
     _glyph_local_pair_measurements,
     _relationship_enumeration_report,
     _relationship_graph_identity_digest,
@@ -4702,3 +4705,541 @@ def test_relationship_graph_membership_is_deterministic_under_shuffled_inputs(
         key=lambda item: item["node_id"],
     ))
     assert shuffled_joint_nodes == baseline_joint_nodes
+
+
+def test_drawing_line_candidates_retain_exact_parent_paint_context_without_seqno_join(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(
+        archive, one_owner=True, bind_drawings=True
+    )
+    component = next(
+        item for item in spatial_map.observations
+        if item.kind == "drawing_component"
+        and item.attributes.get("provider_component_kind") == "l"
+    )
+    parent_by_component, unavailable = _drawing_parent_index(spatial_map)
+    parent = parent_by_component[component.observation_id]
+    assert component.observation_id not in unavailable
+    assert parent.source_address_id == component.source_address_id
+    assert parent.locator.p2_identity_key == component.locator.p2_identity_key
+    assert parent.locator.evidence_location == component.locator.evidence_location
+    assert component.locator.nested_path[:2] == ("payload", "items")
+    assert type(component.locator.nested_path[2]) is int
+    assert component.attributes.get("width") is None
+
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    line_edges = [
+        item for item in graph.candidates
+        if item.source_observation_id == component.observation_id
+        and item.relationship_kind == "cross_line_projection_overlap"
+    ]
+    assert line_edges
+    line_edge = line_edges[0]
+    assert line_edge.source_parent_drawing_observation_id == parent.observation_id
+    assert line_edge.source_parent_provenance_status == "available"
+    assert line_edge.measurements["line_dx"] == pytest.approx(130.0)
+    assert line_edge.measurements["line_dy"] == 0.0
+    assert line_edge.measurements["line_length"] == pytest.approx(130.0)
+    assert line_edge.measurements["drawing_along_extent"] == pytest.approx(130.0)
+    assert line_edge.measurements["drawing_normal_extent"] == 0.0
+    assert line_edge.measurement_labels["line_projection_basis"] == (
+        "existing_text_line_direction_and_normal"
+    )
+    assert line_edge.measurements["line_unit_x"] == pytest.approx(1.0)
+    assert line_edge.measurements["line_unit_y"] == 0.0
+    assert line_edge.measurements["provider_stroke_width"] == pytest.approx(
+        float(parent.attributes["width"])
+    )
+    assert line_edge.measurement_labels["source_parent_paint_context"] == (
+        "exact_drawing_observation_reference"
+    )
+    assert "width" in line_edge.measurement_labels["source_parent_paint_fields"]
+    assert line_edge.measurement_labels["source_parent_source_address_id"] == (
+        parent.source_address_id
+    )
+    assert json.loads(line_edge.measurement_labels["source_parent_p2_identity_key"]) == (
+        list(parent.locator.p2_identity_key)
+    )
+    assert json.loads(line_edge.measurement_labels["source_parent_evidence_location"]) == (
+        parent.locator.evidence_location.model_dump(mode="json")
+    )
+    assert line_edge.measurement_labels["source_component_index"] == str(
+        component.locator.nested_path[2]
+    )
+    assert "width" not in component.attributes
+    page_geometry_edge = next(
+        item for item in graph.page_geometry_candidates
+        if component.observation_id in {
+            item.source_observation_id, item.target_observation_id,
+        }
+    )
+    if page_geometry_edge.source_observation_id == component.observation_id:
+        assert page_geometry_edge.source_parent_drawing_observation_id == parent.observation_id
+        assert page_geometry_edge.measurement_labels["source_component_points_basis"] == (
+            "provider_line_endpoints"
+        )
+    else:
+        assert page_geometry_edge.target_parent_drawing_observation_id == parent.observation_id
+        assert page_geometry_edge.measurement_labels["target_component_points_basis"] == (
+            "provider_line_endpoints"
+        )
+
+    bboxlog_sequences = {
+        item.attributes.get("paint_sequence")
+        for item in spatial_map.observations
+        if item.kind == "bboxlog_event"
+    }
+    changed_parent = parent.model_copy(update={
+        "attributes": {**parent.attributes, "seqno": 999_999},
+    })
+    changed_spatial_map = spatial_map.model_copy(update={
+        "observations": tuple(
+            changed_parent if item.observation_id == parent.observation_id else item
+            for item in spatial_map.observations
+        ),
+    })
+    changed_parent_index, changed_reasons = _drawing_parent_index(changed_spatial_map)
+    assert changed_reasons == unavailable
+    assert changed_parent_index[component.observation_id].observation_id == parent.observation_id
+    assert 999_999 not in bboxlog_sequences
+    changed_graph = build_notation_relationship_graph(
+        changed_spatial_map,
+        document,
+        layout_map=build_page_layout_map(changed_spatial_map),
+    )
+    assert changed_graph.graph_id == graph.graph_id
+
+    changed_width_parent = parent.model_copy(update={
+        "attributes": {**parent.attributes, "width": 1.7},
+    })
+    changed_width_map = spatial_map.model_copy(update={
+        "observations": tuple(
+            changed_width_parent if item.observation_id == parent.observation_id else item
+            for item in spatial_map.observations
+        ),
+    })
+    changed_width_graph = build_notation_relationship_graph(
+        changed_width_map,
+        document,
+        layout_map=build_page_layout_map(changed_width_map),
+    )
+    changed_width_edge = next(
+        item for item in changed_width_graph.candidates
+        if item.source_observation_id == component.observation_id
+        and item.relationship_kind == "cross_line_projection_overlap"
+    )
+    assert changed_width_edge.measurements["provider_stroke_width"] == pytest.approx(1.7)
+    assert changed_width_graph.graph_id != graph.graph_id
+
+
+def test_drawing_parent_lookup_rejects_missing_and_duplicate_parents_without_dropping_children(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map = _captured_map(tmp_path)
+    component = next(
+        item for item in spatial_map.observations
+        if item.kind == "drawing_component"
+    )
+    parent_by_component, _reasons = _drawing_parent_index(spatial_map)
+    parent = parent_by_component[component.observation_id]
+
+    missing_parent_map = spatial_map.model_copy(update={
+        "observations": tuple(
+            item for item in spatial_map.observations
+            if item.observation_id != parent.observation_id
+        ),
+    })
+    missing_index, missing_reasons = _drawing_parent_index(missing_parent_map)
+    assert any(
+        item.observation_id == component.observation_id
+        for item in missing_parent_map.observations
+    )
+    assert component.observation_id not in missing_index
+    assert missing_reasons[component.observation_id] == "drawing_parent_not_found"
+
+    duplicate_parent = parent.model_copy(update={"observation_id": "f" * 64})
+    duplicate_parent_map = spatial_map.model_copy(update={
+        "observations": (*spatial_map.observations, duplicate_parent),
+    })
+    duplicate_index, duplicate_reasons = _drawing_parent_index(duplicate_parent_map)
+    assert component.observation_id not in duplicate_index
+    assert duplicate_reasons[component.observation_id] == "drawing_parent_ambiguous"
+
+    text_character = next(
+        item for item in spatial_map.observations if item.kind == "text_character"
+    )
+    _values, missing_labels, missing_parent_references = _drawing_candidate_evidence(
+        component,
+        text_character,
+        measurements={},
+        measurement_labels={},
+        drawing_parent_by_component=missing_index,
+        drawing_parent_unavailable_reasons=missing_reasons,
+    )
+    assert missing_parent_references[:2] == (None, "unavailable")
+    assert missing_labels["source_parent_unavailable_reason"] == "drawing_parent_not_found"
+    _values, duplicate_labels, duplicate_parent_references = _drawing_candidate_evidence(
+        component,
+        text_character,
+        measurements={},
+        measurement_labels={},
+        drawing_parent_by_component=duplicate_index,
+        drawing_parent_unavailable_reasons=duplicate_reasons,
+    )
+    assert duplicate_parent_references[:2] == (None, "unavailable")
+    assert duplicate_labels["source_parent_unavailable_reason"] == "drawing_parent_ambiguous"
+
+
+def test_same_bounds_drawing_records_keep_distinct_exact_parents(tmp_path: Path) -> None:
+    source = tmp_path / "same-bounds-drawings.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=240, height=160)
+    page.draw_line((40, 70), (180, 70), color=(0, 0, 0), width=0.5)
+    page.draw_line((40, 70), (180, 70), color=(0, 0, 0), width=1.5)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    _archive, spatial_map = _capture_spatial_map(source, tmp_path)
+
+    components = [
+        item for item in spatial_map.observations
+        if item.kind == "drawing_component"
+        and item.attributes.get("provider_component_kind") == "l"
+    ]
+    assert len(components) >= 2
+    parent_by_component, reasons = _drawing_parent_index(spatial_map)
+    same_bounds_pair = next(
+        (left, right) for index, left in enumerate(components)
+        for right in components[index + 1:]
+        if left.bounds == right.bounds
+        and parent_by_component[left.observation_id].observation_id
+        != parent_by_component[right.observation_id].observation_id
+    )
+    left, right = same_bounds_pair
+    left_parent = parent_by_component[left.observation_id]
+    right_parent = parent_by_component[right.observation_id]
+    assert left_parent.source_address_id != right_parent.source_address_id
+    assert left_parent.locator.p2_identity_key != right_parent.locator.p2_identity_key
+    assert left_parent.attributes["width"] == pytest.approx(0.5)
+    assert right_parent.attributes["width"] == pytest.approx(1.5)
+    assert not reasons
+
+
+def test_degenerate_lines_and_non_line_primitives_keep_neutral_measurement_bases(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map = _captured_map(tmp_path)
+    line = next(
+        item for item in spatial_map.observations
+        if item.kind == "drawing_component"
+        and item.attributes.get("provider_component_kind") == "l"
+    )
+    parent_by_component, reasons = _drawing_parent_index(spatial_map)
+    parent = parent_by_component[line.observation_id]
+    text_character = next(
+        item for item in spatial_map.observations if item.kind == "text_character"
+    )
+
+    line_values, line_labels, _parents = _drawing_candidate_evidence(
+        line,
+        text_character,
+        measurements={},
+        measurement_labels={},
+        drawing_parent_by_component=parent_by_component,
+        drawing_parent_unavailable_reasons=reasons,
+        text_direction=(1.0, 0.0),
+    )
+    assert line.bounds is not None and line.bounds[1] == line.bounds[3]
+    assert line_values["line_length"] > 0.0
+    assert line_values["drawing_normal_extent"] == 0.0
+    assert line_labels["line_points_basis"] == "provider_line_endpoints"
+    assert line_labels["provider_stroke_width_basis"] == "exact_parent_drawing_width"
+
+    line_points = line.attributes["provider_component_points"]
+    zero_point = line_points[0]
+    degenerate_line = line.model_copy(update={
+        "bounds": (zero_point[0], zero_point[1], zero_point[0], zero_point[1]),
+        "attributes": {
+            **line.attributes,
+            "provider_component_points": [zero_point, zero_point],
+        },
+    })
+    degenerate_values, _degenerate_labels, _parents = _drawing_candidate_evidence(
+        degenerate_line,
+        text_character,
+        measurements={},
+        measurement_labels={},
+        drawing_parent_by_component=parent_by_component,
+        drawing_parent_unavailable_reasons=reasons,
+        text_direction=(1.0, 0.0),
+    )
+    assert degenerate_values["line_length"] == 0.0
+    assert "line_unit_x" not in degenerate_values
+    assert "line_unit_y" not in degenerate_values
+
+    parent_without_width = parent.model_copy(update={
+        "attributes": {
+            key: value for key, value in parent.attributes.items()
+            if key != "width"
+        },
+    })
+    missing_width_values, missing_width_labels, _parents = _drawing_candidate_evidence(
+        line,
+        text_character,
+        measurements={},
+        measurement_labels={},
+        drawing_parent_by_component={line.observation_id: parent_without_width},
+        drawing_parent_unavailable_reasons={},
+        text_direction=(1.0, 0.0),
+    )
+    assert "provider_stroke_width" not in missing_width_values
+    assert missing_width_labels["provider_stroke_width_status"] == "unavailable"
+
+    cubic = line.model_copy(update={
+        "bounds": (0.0, 0.0, 12.0, 8.0),
+        "attributes": {
+            **line.attributes,
+            "provider_component_kind": "c",
+            "provider_component_points": [
+                [0.0, 0.0], [3.0, 8.0], [9.0, 8.0], [12.0, 0.0],
+            ],
+            "bounds_basis": "control_point_envelope",
+        },
+    })
+    _cubic_values, cubic_labels, _parents = _drawing_candidate_evidence(
+        cubic, text_character, measurements={}, measurement_labels={},
+        drawing_parent_by_component={cubic.observation_id: parent},
+        drawing_parent_unavailable_reasons={},
+    )
+    assert cubic_labels["source_bounds_basis"] == "control_point_envelope"
+    assert cubic_labels["source_component_points_basis"] == "provider_cubic_control_points"
+
+    thin_rectangle = line.model_copy(update={
+        "bounds": (0.0, 0.0, 20.0, 0.6),
+        "attributes": {
+            **line.attributes,
+            "provider_component_kind": "re",
+            "provider_component_points": None,
+            "bounds_basis": "provider_primitive_geometry",
+        },
+    })
+    rectangle_values, rectangle_labels, _parents = _drawing_candidate_evidence(
+        thin_rectangle, text_character, measurements={}, measurement_labels={},
+        drawing_parent_by_component={thin_rectangle.observation_id: parent},
+        drawing_parent_unavailable_reasons={},
+    )
+    assert rectangle_labels["source_primitive_kind"] == "re"
+    assert rectangle_values["source_rectangle_width"] == 20.0
+    assert rectangle_values["source_rectangle_height"] == pytest.approx(0.6)
+    assert "line_dx" not in rectangle_values
+
+    ordered_corners = [[1.0, 2.0], [5.0, 3.0], [2.0, 7.0], [6.0, 8.0]]
+    quadrilateral = line.model_copy(update={
+        "bounds": (1.0, 2.0, 6.0, 8.0),
+        "attributes": {
+            **line.attributes,
+            "provider_component_kind": "qu",
+            "provider_component_points": ordered_corners,
+            "bounds_basis": "provider_primitive_geometry",
+        },
+    })
+    quad_values, quad_labels, _parents = _drawing_candidate_evidence(
+        quadrilateral, text_character, measurements={}, measurement_labels={},
+        drawing_parent_by_component={quadrilateral.observation_id: parent},
+        drawing_parent_unavailable_reasons={},
+    )
+    assert quadrilateral.attributes["provider_component_points"] == ordered_corners
+    assert quad_labels["source_quad_corner_order"] == "ul,ur,ll,lr"
+    assert quad_values["source_quad_aabb_width"] == 5.0
+    assert quad_values["source_quad_aabb_height"] == 6.0
+
+
+def test_unowned_drawing_inside_text_bounds_remains_page_context_only(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "unowned-rule-in-prose.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=240, height=140)
+    page.insert_text((32, 52), "x = 1", fontsize=12)
+    page.draw_line((32, 45), (70, 45), color=(0, 0, 0), width=0.8)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+
+    component = next(
+        item for item in spatial_map.observations
+        if item.kind == "drawing_component"
+    )
+    text_bounds = [
+        item.bounds for item in spatial_map.observations
+        if item.kind == "text_character" and item.bounds is not None
+    ]
+    assert text_bounds and component.bounds is not None
+    assert any(
+        min(component.bounds[2], bounds[2]) >= max(component.bounds[0], bounds[0])
+        and min(component.bounds[3], bounds[3]) >= max(component.bounds[1], bounds[1])
+        for bounds in text_bounds
+    )
+    attribution = next(
+        item for item in graph.owner_attributions
+        if item.observation_id == component.observation_id
+    )
+    assert attribution.status == "unattributed"
+    assert component.observation_id in graph.unowned_observation_ids
+    assert not any(
+        item.source_observation_id == component.observation_id
+        or item.target_observation_id == component.observation_id
+        for item in graph.candidates
+    )
+    assert any(
+        item.source_observation_id == component.observation_id
+        or item.target_observation_id == component.observation_id
+        for item in graph.page_geometry_candidates
+    )
+
+
+def test_drawing_and_text_with_overlapping_geometry_do_not_cross_canonical_owners(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "drawing-cross-owner-overlap.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=240, height=140)
+    page.insert_text((32, 52), "x = 1", fontsize=12)
+    page.insert_text((32, 52), "x = 1", fontsize=12)
+    page.draw_line((32, 45), (70, 45), color=(0, 0, 0), width=0.8)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=False)
+    paragraph_nodes = sorted(
+        (item for item in document.nodes if item.type is ElementType.PARAGRAPH),
+        key=lambda item: item.sequence,
+    )
+    assert len(paragraph_nodes) == 2
+    source_index = build_source_observation_index(archive)
+    drawing_address = next(
+        entry.source_address for entry in source_index.entries
+        if entry.reference_kind == "source_address"
+        and entry.source_address is not None
+        and entry.source_address.element_type == "drawing"
+    )
+    bound_document = document.model_copy(update={
+        "nodes": tuple(
+            item.model_copy(update={
+                "source_addresses": (*item.source_addresses, drawing_address),
+            }) if item.id == paragraph_nodes[0].id else item
+            for item in document.nodes
+        ),
+    })
+    graph = build_notation_relationship_graph(
+        spatial_map,
+        bound_document,
+        layout_map=build_page_layout_map(spatial_map),
+    )
+    owner_by_observation = {
+        item.observation_id: item for item in graph.owner_attributions
+    }
+    line_component = next(
+        item for item in spatial_map.observations
+        if item.kind == "drawing_component"
+        and item.attributes.get("provider_component_kind") == "l"
+    )
+    line_owner = owner_by_observation[line_component.observation_id]
+    coincident_other_owner = [
+        item for item in spatial_map.observations
+        if item.kind == "text_character"
+        and item.bounds is not None
+        and line_component.bounds is not None
+        and min(item.bounds[2], line_component.bounds[2])
+        >= max(item.bounds[0], line_component.bounds[0])
+        and min(item.bounds[3], line_component.bounds[3])
+        >= max(item.bounds[1], line_component.bounds[1])
+        and owner_by_observation[item.observation_id].owner_path
+        != line_owner.owner_path
+    ]
+    assert coincident_other_owner
+
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    resolution = resolve_notation_candidates(spatial_map, graph, candidate_set)
+    specs = _geometry_seed_specs(spatial_map, graph, candidate_set, resolution)
+    other_owner_observation_ids = {
+        item.observation_id for item in coincident_other_owner
+    }
+    assert not any(
+        line_component.observation_id in spec["source_observation_ids"]
+        and other_owner_observation_ids.intersection(spec["source_observation_ids"])
+        for spec in specs
+    )
+    assert all(
+        all(
+            owner_by_observation[observation_id].status == "attributed"
+            and owner_by_observation[observation_id].owner_path == spec["owner_path"]
+            for observation_id in spec["source_observation_ids"]
+        )
+        for spec in specs
+    )
+
+
+@pytest.mark.parametrize("scene", ["table_border", "underline", "minus_sign"])
+def test_rule_shaped_drawings_remain_neutral_candidates(
+    tmp_path: Path,
+    scene: str,
+) -> None:
+    source = tmp_path / f"neutral-{scene}.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=300, height=160)
+    if scene == "table_border":
+        page.insert_text((32, 48), "a   b", fontsize=12)
+        page.insert_text((32, 88), "c   d", fontsize=12)
+        page.draw_line((24, 64), (140, 64), color=(0, 0, 0), width=0.8)
+    elif scene == "underline":
+        page.insert_text((32, 52), "speed", fontsize=12)
+        page.draw_line((30, 55), (80, 55), color=(0, 0, 0), width=0.8)
+    else:
+        page.insert_text((32, 52), "x   y", fontsize=12)
+        page.draw_line((53, 47), (62, 47), color=(0, 0, 0), width=0.8)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(
+        archive, one_owner=True, bind_drawings=True
+    )
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=build_page_layout_map(spatial_map)
+    )
+    drawing_component_ids = {
+        item.observation_id for item in spatial_map.observations
+        if item.kind == "drawing_component"
+    }
+    neutral_edges = [
+        item for item in graph.candidates
+        if item.source_observation_id in drawing_component_ids
+        or item.target_observation_id in drawing_component_ids
+    ]
+    assert neutral_edges
+    assert all(
+        item.relationship_kind in {
+            "cross_line_projection_overlap", "bounds_overlap_candidate",
+        }
+        and item.candidate_basis == "non_line_of_sight_geometry"
+        for item in neutral_edges
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    text_character_ids = {
+        item.observation_id for item in spatial_map.observations
+        if item.kind == "text_character"
+    }
+    assert all(
+        set(token.source_observation_ids).issubset(text_character_ids)
+        for token in candidate_set.tokens
+    )

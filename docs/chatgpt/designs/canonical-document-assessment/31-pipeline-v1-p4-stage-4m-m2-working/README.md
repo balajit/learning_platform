@@ -60,7 +60,7 @@ G07 closes the drawing-observation reuse, exact parent paint-context, primitive-
 | [01 — Drawing-rule evidence contract](G07/01-drawing-rule-evidence-contract.md) | Repository findings, exact parent/primitive linkage, measurements, owner/coordinate admission, worked numerical example and failure semantics |
 | [02 — Adversarial review and acceptance](G07/02-adversarial-review-and-acceptance.md) | Counterexamples, repository-aligned code sketch, worked numerical attacks, representative tests and acceptance matrix |
 
-**Remaining gates:** G05's explicit drawing-owner association must be implemented and independently tested; G16's held-out marker precision/recall and family operating points remain required. Unattributed drawings remain context only. No application source files or tests were changed/run in this documentation-only amendment.
+**Runtime status (2026-12-19):** G07 parent provenance and primitive-specific neutral measurements are implemented in the existing relationship/page-geometry candidates; the component remains separate from its exact P2 parent, and no sequence number is used to establish that link. Local specialist tests pass: relationship suite **108 passed**, reconstruction **4 passed**, G01 quadrilateral evidence **7 passed**, and paint-context/paint-relationship suites **13 passed**. Ruff and compile checks pass. Mypy remains red at 102 errors across 12 specialist files, and remote CI is pending. **Remaining gates:** production canonical owner binding for drawing source addresses and G16 held-out marker/family qualification; unowned drawings remain context-only. No semantic role selection or production qualification is claimed.
 
 
 ## G09 — accent hypotheses and marker models

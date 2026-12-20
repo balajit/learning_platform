@@ -226,3 +226,23 @@ Reuse existing overlapping-region, table-region and partial-geometry fixtures. A
 **G07 is design-complete for bounded native-PDF candidate evidence** when implemented according to the parent contract and accepted by the tests above. It does not authorize semantic role selection or accepted drawing-derived structures until G05 owner association and G16 held-out marker qualification are complete.
 
 No application source changes or tests were performed for this documentation-only deliverable. This is a verified design contract, not a claim of runtime implementation or production qualification.
+
+## 8. Runtime implementation and acceptance traceability — 2026-12-19
+
+| G07 adversarial behavior | Executable evidence |
+|---|---|
+| exact P2 child-to-parent resolution, including P2 key, evidence location, nested component index and unique-parent requirement | `test_drawing_line_candidates_retain_exact_parent_paint_context_without_seqno_join`; `test_drawing_parent_lookup_rejects_missing_and_duplicate_parents_without_dropping_children` |
+| same-bounds parent drawings remain distinct | `test_same_bounds_drawing_records_keep_distinct_exact_parents` |
+| line endpoint metrics, zero-height and zero-length behavior, raw/missing parent width | `test_drawing_line_candidates_retain_exact_parent_paint_context_without_seqno_join`; `test_degenerate_lines_and_non_line_primitives_keep_neutral_measurement_bases` |
+| `seqno` mismatch does not change exact component-parent provenance | `test_drawing_line_candidates_retain_exact_parent_paint_context_without_seqno_join` mutates the drawing sequence while retaining an intentionally unmatched bboxlog sequence; the relationship graph identity and parent reference stay stable |
+| cubic control-point envelope, thin rectangle, ordered quadrilateral basis | `test_degenerate_lines_and_non_line_primitives_keep_neutral_measurement_bases`; G01-owned `test_quadrilateral_points_and_bounds_share_exact_ordered_corners` |
+| unowned drawing within text geometry remains context-only | `test_unowned_drawing_inside_text_bounds_remains_page_context_only` |
+| cross-owner overlap cannot seed a combined geometry request | `test_drawing_and_text_with_overlapping_geometry_do_not_cross_canonical_owners` |
+| table border, underline, and minus-like lines remain neutral candidates with no synthetic text tokens | `test_rule_shaped_drawings_remain_neutral_candidates[table_border]`; `[underline]`; `[minus_sign]` |
+| deterministic graph/request/node output under shuffled observations | `test_relationship_graph_membership_is_deterministic_under_shuffled_inputs` |
+
+G07 extends the existing relationship candidate records with exact parent observation references/status and adds primitive measurements/labels to those records. It does not call the separate bboxlog paint-context association map to infer a drawing parent; parent paint context is the exact P2 drawing observation. Parent payload is not copied into component observations. `RELATIONSHIP_RULE_VERSION` is now `3.0` so candidate and graph identities cannot collide with the prior measurement semantics.
+
+**Executed local verification:** `uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_relationships.py` — **108 passed, 6 warnings**; `uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_reconstruction.py` — **4 passed, 6 warnings**; `uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_evidence.py -k quadrilateral` — **7 passed, 10 deselected, 6 warnings**; `uv run pytest -q tests/unit/pipeline/v1/specialists/test_page_paint_context_associations.py tests/unit/pipeline/v1/specialists/test_page_paint_relationships.py` — **13 passed, 6 warnings**. Ruff, compile checks, and `git diff --check` pass. `uv run mypy src/learning_platform/pipeline/v1/specialists` remains red with **102 errors across 12 files**; CI has not run because the change set is unpushed.
+
+**Remaining qualification gates:** production canonical owner binding for drawing source addresses is not established by the test fixture; unowned drawing remains context-only. No semantic line classifier, G16 held-out result, or production-readiness claim is made.

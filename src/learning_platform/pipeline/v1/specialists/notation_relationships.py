@@ -14,7 +14,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from itertools import combinations
 from statistics import median
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -33,7 +33,7 @@ from learning_platform.pipeline.v1.specialists.page_layout import (
 )
 
 RELATIONSHIP_PRODUCER = "notation_relationships"
-RELATIONSHIP_RULE_VERSION = "2.9"
+RELATIONSHIP_RULE_VERSION = "3.0"
 PAGE_Y_DOWN_COORDINATE_SPACE = "mupdf-top-left-y-down-unrotated"
 
 OwnerElementType = Literal["paragraph", "list_item", "table_cell", "equation", "page_root"]
@@ -49,6 +49,9 @@ CandidateBasis = Literal[
     "non_line_of_sight_geometry",
 ]
 VisibilityStatus = Literal["clear", "blocked", "not_evaluated"]
+DrawingParentProvenanceStatus = Literal[
+    "not_applicable", "available", "unavailable",
+]
 
 _OWNER_TYPES: dict[ElementType, OwnerElementType] = {
     ElementType.PARAGRAPH: "paragraph",
@@ -396,6 +399,10 @@ class NotationRelationshipCandidate(BaseModel):
     source_page_regions: tuple[NotationPageRegionReference, ...] = ()
     target_page_regions: tuple[NotationPageRegionReference, ...] = ()
     owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
+    source_parent_drawing_observation_id: str | None = Field(default=None, min_length=64, max_length=64)
+    source_parent_provenance_status: DrawingParentProvenanceStatus = "not_applicable"
+    target_parent_drawing_observation_id: str | None = Field(default=None, min_length=64, max_length=64)
+    target_parent_provenance_status: DrawingParentProvenanceStatus = "not_applicable"
     relationship_kind: RelationshipKind
     candidate_basis: CandidateBasis
     visibility: VisibilityStatus
@@ -412,6 +419,16 @@ class NotationRelationshipCandidate(BaseModel):
             raise ValueError("relationship candidate endpoints must be distinct")
         if len(set(self.intervening_observation_ids)) != len(self.intervening_observation_ids):
             raise ValueError("intervening observation references must be unique")
+        for parent_id, parent_status, side in (
+            (self.source_parent_drawing_observation_id, self.source_parent_provenance_status, "source"),
+            (self.target_parent_drawing_observation_id, self.target_parent_provenance_status, "target"),
+        ):
+            if (parent_status == "available") != (parent_id is not None):
+                raise ValueError(f"{side} drawing parent reference differs from provenance status")
+            if parent_status == "unavailable" and not self.measurement_labels.get(
+                f"{side}_parent_unavailable_reason"
+            ):
+                raise ValueError(f"{side} unavailable drawing parent requires a reason")
         for references in (self.source_page_regions, self.target_page_regions):
             region_ids = [item.region_candidate_id for item in references]
             if len(region_ids) != len(set(region_ids)):
@@ -570,6 +587,10 @@ class PageGeometryCandidate(BaseModel):
     source_owner_path: tuple[NotationOwnerReference, ...] = ()
     target_owner_attribution_status: OwnerAttributionStatus
     target_owner_path: tuple[NotationOwnerReference, ...] = ()
+    source_parent_drawing_observation_id: str | None = Field(default=None, min_length=64, max_length=64)
+    source_parent_provenance_status: DrawingParentProvenanceStatus = "not_applicable"
+    target_parent_drawing_observation_id: str | None = Field(default=None, min_length=64, max_length=64)
+    target_parent_provenance_status: DrawingParentProvenanceStatus = "not_applicable"
     relationship_kind: Literal["page_above_below", "alignment_edge_proximity"]
     coordinate_space: str = Field(min_length=1)
     measurements: dict[str, float] = Field(default_factory=dict)
@@ -587,6 +608,16 @@ class PageGeometryCandidate(BaseModel):
         ):
             if (status == "attributed") != bool(owner_path):
                 raise ValueError("page geometry owner path must match attribution status")
+        for parent_id, parent_status, side in (
+            (self.source_parent_drawing_observation_id, self.source_parent_provenance_status, "source"),
+            (self.target_parent_drawing_observation_id, self.target_parent_provenance_status, "target"),
+        ):
+            if (parent_status == "available") != (parent_id is not None):
+                raise ValueError(f"{side} drawing parent reference differs from provenance status")
+            if parent_status == "unavailable" and not self.measurement_labels.get(
+                f"{side}_parent_unavailable_reason"
+            ):
+                raise ValueError(f"{side} unavailable drawing parent requires a reason")
         for references in (self.source_page_regions, self.target_page_regions):
             region_ids = [item.region_candidate_id for item in references]
             if len(region_ids) != len(set(region_ids)):
@@ -808,6 +839,28 @@ class NotationRelationshipGraph(BaseModel):
         attribution_by_id = {
             item.observation_id: item for item in self.owner_attributions
         }
+
+        def validate_parent_provenance(
+            component_observation_id: str,
+            parent_observation_id: str | None,
+            status: DrawingParentProvenanceStatus,
+        ) -> None:
+            if status != "available":
+                return
+            component_owner = attribution_by_id.get(component_observation_id)
+            parent_owner = attribution_by_id.get(parent_observation_id or "")
+            if (
+                component_owner is None
+                or parent_owner is None
+                or component_owner.source_address_id is None
+                or component_owner.source_address_id != parent_owner.source_address_id
+                or component_owner.status != parent_owner.status
+                or component_owner.owner_path != parent_owner.owner_path
+            ):
+                raise ValueError(
+                    "drawing parent provenance differs from its component source identity"
+                )
+
         membership_keys = [
             (observation_id, reference.region_candidate_id)
             for observation_id, reference in self.observation_page_regions
@@ -837,28 +890,38 @@ class NotationRelationshipGraph(BaseModel):
         page_geometry_ids = [item.candidate_id for item in self.page_geometry_candidates]
         if len(page_geometry_ids) != len(set(page_geometry_ids)):
             raise ValueError("relationship graph contains duplicate page geometry candidates")
-        for candidate in self.page_geometry_candidates:
-            if candidate.page_number != self.page_number:
+        for geometry_candidate in self.page_geometry_candidates:
+            if geometry_candidate.page_number != self.page_number:
                 raise ValueError("page geometry candidate belongs to another page")
-            source = attribution_by_id.get(candidate.source_observation_id)
-            target = attribution_by_id.get(candidate.target_observation_id)
+            source = attribution_by_id.get(geometry_candidate.source_observation_id)
+            target = attribution_by_id.get(geometry_candidate.target_observation_id)
             if (
                 source is None or target is None
-                or source.status != candidate.source_owner_attribution_status
-                or source.owner_path != candidate.source_owner_path
-                or target.status != candidate.target_owner_attribution_status
-                or target.owner_path != candidate.target_owner_path
+                or source.status != geometry_candidate.source_owner_attribution_status
+                or source.owner_path != geometry_candidate.source_owner_path
+                or target.status != geometry_candidate.target_owner_attribution_status
+                or target.owner_path != geometry_candidate.target_owner_path
             ):
                 raise ValueError(
                     "page geometry candidate owner provenance differs from graph attribution"
                 )
             if (
-                candidate.source_page_regions
-                != page_regions_by_observation.get(candidate.source_observation_id, ())
-                or candidate.target_page_regions
-                != page_regions_by_observation.get(candidate.target_observation_id, ())
+                geometry_candidate.source_page_regions
+                != page_regions_by_observation.get(geometry_candidate.source_observation_id, ())
+                or geometry_candidate.target_page_regions
+                != page_regions_by_observation.get(geometry_candidate.target_observation_id, ())
             ):
                 raise ValueError("page geometry region provenance differs from graph membership")
+            validate_parent_provenance(
+                geometry_candidate.source_observation_id,
+                geometry_candidate.source_parent_drawing_observation_id,
+                geometry_candidate.source_parent_provenance_status,
+            )
+            validate_parent_provenance(
+                geometry_candidate.target_observation_id,
+                geometry_candidate.target_parent_drawing_observation_id,
+                geometry_candidate.target_parent_provenance_status,
+            )
         row_ids = [item.hypothesis_id for item in self.row_hypotheses]
         if len(row_ids) != len(set(row_ids)):
             raise ValueError("relationship graph contains duplicate row hypotheses")
@@ -987,26 +1050,36 @@ class NotationRelationshipGraph(BaseModel):
             raise ValueError("unmeasured character inventory differs from reason-specific dispositions")
         if any(item.page_number != self.page_number for item in self.candidates):
             raise ValueError("relationship graph contains a candidate from another page")
-        for candidate in self.candidates:
-            source = attribution_by_id.get(candidate.source_observation_id)
-            target = attribution_by_id.get(candidate.target_observation_id)
+        for relationship_candidate in self.candidates:
+            source = attribution_by_id.get(relationship_candidate.source_observation_id)
+            target = attribution_by_id.get(relationship_candidate.target_observation_id)
             if (
                 source is None or target is None
                 or source.status != "attributed"
                 or target.status != "attributed"
-                or source.owner_path != candidate.owner_path
-                or target.owner_path != candidate.owner_path
+                or source.owner_path != relationship_candidate.owner_path
+                or target.owner_path != relationship_candidate.owner_path
             ):
                 raise ValueError(
                     "relationship candidate endpoints must share their attributed canonical owner"
                 )
             if (
-                candidate.source_page_regions
-                != page_regions_by_observation.get(candidate.source_observation_id, ())
-                or candidate.target_page_regions
-                != page_regions_by_observation.get(candidate.target_observation_id, ())
+                relationship_candidate.source_page_regions
+                != page_regions_by_observation.get(relationship_candidate.source_observation_id, ())
+                or relationship_candidate.target_page_regions
+                != page_regions_by_observation.get(relationship_candidate.target_observation_id, ())
             ):
                 raise ValueError("relationship region provenance differs from graph membership")
+            validate_parent_provenance(
+                relationship_candidate.source_observation_id,
+                relationship_candidate.source_parent_drawing_observation_id,
+                relationship_candidate.source_parent_provenance_status,
+            )
+            validate_parent_provenance(
+                relationship_candidate.target_observation_id,
+                relationship_candidate.target_parent_drawing_observation_id,
+                relationship_candidate.target_parent_provenance_status,
+            )
         for position in self.script_positions:
             attribution = attribution_by_id.get(position.observation_id)
             if (
@@ -1252,6 +1325,24 @@ def _project_bounds(
     return along, normal
 
 
+def _project_drawing_component(
+    component: SpatialObservation,
+    direction: tuple[float, float],
+) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    """Use exact line endpoints when available; other primitives use conservative bounds."""
+    if component.attributes.get("provider_component_kind") == "l":
+        points = _provider_points(component)
+        if points is not None and len(points) == 2:
+            projected = tuple(_project_point(point, direction) for point in points)
+            return (
+                (min(item[0] for item in projected), max(item[0] for item in projected)),
+                (min(item[1] for item in projected), max(item[1] for item in projected)),
+            )
+    if component.bounds is None:
+        return None
+    return _project_bounds(component.bounds, direction)
+
+
 def _center(bounds: tuple[float, float, float, float]) -> tuple[float, float]:
     return (bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2
 
@@ -1307,6 +1398,366 @@ def _candidate_id(
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _drawing_parent_index(
+    spatial_map: PageSpatialMap,
+) -> tuple[dict[str, SpatialObservation], dict[str, str]]:
+    """Resolve each child to one exact P2 parent without consulting seqno or bounds."""
+    ParentKey = tuple[str, tuple[str, ...], str, str, str]
+
+    def key(item: SpatialObservation) -> ParentKey | None:
+        source_address_id = item.source_address_id
+        if source_address_id is None:
+            return None
+        location = item.locator.evidence_location
+        return (
+            source_address_id,
+            item.locator.p2_identity_key,
+            location.section,
+            location.path,
+            location.role,
+        )
+
+    parents_by_key: dict[ParentKey, list[SpatialObservation]] = defaultdict(list)
+    for observation in spatial_map.observations:
+        if observation.kind == "drawing" and not observation.locator.nested_path:
+            identity_key = key(observation)
+            if identity_key is not None:
+                parents_by_key[identity_key].append(observation)
+
+    parent_by_component: dict[str, SpatialObservation] = {}
+    unavailable_reasons: dict[str, str] = {}
+    for component in spatial_map.observations:
+        if component.kind != "drawing_component":
+            continue
+        path = component.locator.nested_path
+        if (
+            component.source_address_id is None
+            or component.locator.p2_identity_key != (
+                "source", component.source_address_id
+            )
+            or len(path) != 3
+            or path[:2] != ("payload", "items")
+            or type(path[2]) is not int
+            or path[2] < 0
+            or not component.source_order
+            or component.source_order[-1] != path[2]
+        ):
+            unavailable_reasons[component.observation_id] = (
+                "drawing_component_locator_mismatch"
+            )
+            continue
+        identity_key = key(component)
+        parents = parents_by_key.get(identity_key, ()) if identity_key is not None else ()
+        if not parents:
+            unavailable_reasons[component.observation_id] = "drawing_parent_not_found"
+            continue
+        if len(parents) != 1:
+            unavailable_reasons[component.observation_id] = "drawing_parent_ambiguous"
+            continue
+        parent = parents[0]
+        component_count = parent.attributes.get("component_count")
+        if type(component_count) is not int or component_count < 0:
+            unavailable_reasons[component.observation_id] = (
+                "drawing_parent_component_count_unavailable"
+            )
+            continue
+        if path[2] >= component_count:
+            unavailable_reasons[component.observation_id] = (
+                "drawing_component_index_out_of_range"
+            )
+            continue
+        if component.source_order[:-1] != parent.source_order:
+            unavailable_reasons[component.observation_id] = (
+                "drawing_component_source_order_mismatch"
+            )
+            continue
+        parent_by_component[component.observation_id] = parent
+    return parent_by_component, unavailable_reasons
+
+
+def _provider_points(
+    component: SpatialObservation,
+) -> tuple[tuple[float, float], ...] | None:
+    raw_points = component.attributes.get("provider_component_points")
+    if not isinstance(raw_points, (list, tuple)):
+        return None
+    points: list[tuple[float, float]] = []
+    for raw_point in raw_points:
+        if not isinstance(raw_point, (list, tuple)) or len(raw_point) != 2:
+            return None
+        coordinates: list[float] = []
+        for value in raw_point:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return None
+            coordinate = float(value)
+            if not math.isfinite(coordinate):
+                return None
+            coordinates.append(coordinate)
+        points.append((coordinates[0], coordinates[1]))
+    return tuple(points)
+
+
+def _drawing_candidate_evidence(
+    source: SpatialObservation,
+    target: SpatialObservation,
+    *,
+    measurements: Mapping[str, float],
+    measurement_labels: Mapping[str, str],
+    drawing_parent_by_component: Mapping[str, SpatialObservation],
+    drawing_parent_unavailable_reasons: Mapping[str, str],
+    text_direction: tuple[float, float] | None = None,
+) -> tuple[
+    dict[str, float],
+    dict[str, str],
+    tuple[
+        str | None, DrawingParentProvenanceStatus,
+        str | None, DrawingParentProvenanceStatus,
+    ],
+]:
+    """Add neutral primitive metrics and resolvable parent references to an edge."""
+    values = dict(measurements)
+    labels = dict(measurement_labels)
+    parents: dict[str, SpatialObservation | None] = {}
+    statuses: dict[str, DrawingParentProvenanceStatus] = {}
+    line_extents: dict[str, tuple[tuple[float, float], tuple[float, float]]] = {}
+
+    for side, component in (("source", source), ("target", target)):
+        if component.kind != "drawing_component":
+            parents[side] = None
+            statuses[side] = "not_applicable"
+            continue
+
+        primitive_value = component.attributes.get("provider_component_kind")
+        primitive_kind = primitive_value if isinstance(primitive_value, str) else "unavailable"
+        labels[f"{side}_primitive_kind"] = primitive_kind
+        bounds_basis = component.attributes.get("bounds_basis")
+        labels[f"{side}_bounds_basis"] = (
+            bounds_basis if isinstance(bounds_basis, str) else "unavailable"
+        )
+        labels[f"{side}_coordinate_space"] = component.coordinate_space or "unavailable"
+        labels[f"{side}_component_source_address_id"] = (
+            component.source_address_id or "unavailable"
+        )
+        labels[f"{side}_component_p2_identity_key"] = json.dumps(
+            component.locator.p2_identity_key,
+            separators=(",", ":"), ensure_ascii=False,
+        )
+        labels[f"{side}_component_evidence_location"] = json.dumps(
+            component.locator.evidence_location.model_dump(mode="json"),
+            sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        )
+        component_index = (
+            component.locator.nested_path[2]
+            if len(component.locator.nested_path) == 3
+            and type(component.locator.nested_path[2]) is int
+            else None
+        )
+        labels[f"{side}_component_index"] = (
+            str(component_index) if component_index is not None else "unavailable"
+        )
+
+        parent = drawing_parent_by_component.get(component.observation_id)
+        parents[side] = parent
+        if parent is None:
+            statuses[side] = "unavailable"
+            labels[f"{side}_parent_unavailable_reason"] = (
+                drawing_parent_unavailable_reasons.get(
+                    component.observation_id, "drawing_parent_not_found"
+                )
+            )
+            labels[f"{side}_parent_paint_context"] = "unavailable"
+        else:
+            statuses[side] = "available"
+            labels[f"{side}_parent_paint_context"] = "exact_drawing_observation_reference"
+            labels[f"{side}_parent_source_address_id"] = (
+                parent.source_address_id or "unavailable"
+            )
+            labels[f"{side}_parent_p2_identity_key"] = json.dumps(
+                parent.locator.p2_identity_key,
+                separators=(",", ":"), ensure_ascii=False,
+            )
+            labels[f"{side}_parent_evidence_location"] = json.dumps(
+                parent.locator.evidence_location.model_dump(mode="json"),
+                sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            )
+            paint_fields = tuple(sorted(
+                name for name in (
+                    "fill", "fill_opacity", "color", "width", "stroke_opacity",
+                    "lineCap", "lineJoin", "dashes", "scissor", "opacity",
+                    "blendmode", "isolated", "knockout",
+                )
+                if name in parent.attributes
+            ))
+            labels[f"{side}_parent_paint_fields"] = ",".join(paint_fields) or "none_captured"
+            width = parent.attributes.get("width")
+            if (
+                isinstance(width, (int, float))
+                and not isinstance(width, bool)
+                and math.isfinite(float(width))
+                and float(width) >= 0.0
+            ):
+                values[f"{side}_provider_stroke_width"] = float(width)
+                labels[f"{side}_provider_stroke_width_basis"] = "exact_parent_drawing_width"
+                labels[f"{side}_provider_stroke_width_status"] = "captured_raw_value"
+            else:
+                labels[f"{side}_provider_stroke_width_status"] = "unavailable"
+
+        points = _provider_points(component)
+        if primitive_kind == "l":
+            labels[f"{side}_component_points_basis"] = "provider_line_endpoints"
+            if points is None or len(points) != 2:
+                labels[f"{side}_line_geometry_status"] = "unavailable"
+                if component.bounds is not None:
+                    if text_direction is not None:
+                        along_extent, normal_extent = _project_bounds(
+                            component.bounds, text_direction
+                        )
+                        line_extents[side] = (along_extent, normal_extent)
+                        values[f"{side}_drawing_along_extent"] = (
+                            along_extent[1] - along_extent[0]
+                        )
+                        values[f"{side}_drawing_normal_extent"] = (
+                            normal_extent[1] - normal_extent[0]
+                        )
+                        labels[f"{side}_projection_basis"] = (
+                            "provider_bounds_aabb_fallback_in_text_line_frame"
+                        )
+                    else:
+                        values[f"{side}_drawing_along_extent"] = (
+                            component.bounds[2] - component.bounds[0]
+                        )
+                        values[f"{side}_drawing_normal_extent"] = (
+                            component.bounds[3] - component.bounds[1]
+                        )
+                        labels[f"{side}_projection_basis"] = (
+                            "provider_bounds_aabb_fallback_in_page_frame"
+                        )
+                continue
+            (x0, y0), (x1, y1) = points
+            dx, dy = x1 - x0, y1 - y0
+            length = math.hypot(dx, dy)
+            values[f"{side}_line_dx"] = dx
+            values[f"{side}_line_dy"] = dy
+            values[f"{side}_line_length"] = length
+            if length > 0.0:
+                values[f"{side}_line_unit_x"] = dx / length
+                values[f"{side}_line_unit_y"] = dy / length
+                labels[f"{side}_line_direction_status"] = "available"
+            else:
+                labels[f"{side}_line_direction_status"] = "degenerate"
+            if text_direction is not None:
+                along, normal = text_direction
+                if (
+                    all(math.isfinite(value) for value in text_direction)
+                    and math.isclose(math.hypot(along, normal), 1.0, rel_tol=1e-9, abs_tol=1e-9)
+                ):
+                    along_values = (x0 * along + y0 * normal, x1 * along + y1 * normal)
+                    normal_basis = (-normal, along)
+                    normal_values = (
+                        x0 * normal_basis[0] + y0 * normal_basis[1],
+                        x1 * normal_basis[0] + y1 * normal_basis[1],
+                    )
+                    along_extent = (min(along_values), max(along_values))
+                    normal_extent = (min(normal_values), max(normal_values))
+                    line_extents[side] = (along_extent, normal_extent)
+                    values[f"{side}_drawing_along_extent"] = along_extent[1] - along_extent[0]
+                    values[f"{side}_drawing_normal_extent"] = normal_extent[1] - normal_extent[0]
+                    labels[f"{side}_projection_basis"] = "existing_text_line_direction_and_normal"
+            else:
+                values[f"{side}_drawing_along_extent"] = max(x0, x1) - min(x0, x1)
+                values[f"{side}_drawing_normal_extent"] = max(y0, y1) - min(y0, y1)
+                labels[f"{side}_projection_basis"] = "page_x_y_endpoints"
+        elif primitive_kind == "c":
+            labels[f"{side}_component_points_basis"] = (
+                "provider_cubic_control_points"
+                if points is not None and len(points) == 4 else "unavailable"
+            )
+            labels[f"{side}_bounds_basis"] = (
+                "control_point_envelope"
+                if points is not None and len(points) == 4
+                and component.bounds is not None
+                and component.attributes.get("bounds_basis") == "control_point_envelope"
+                else "unavailable"
+            )
+        elif primitive_kind == "re":
+            labels[f"{side}_component_points_basis"] = "provider_rectangle_bounds"
+            if component.bounds is not None:
+                values[f"{side}_rectangle_width"] = component.bounds[2] - component.bounds[0]
+                values[f"{side}_rectangle_height"] = component.bounds[3] - component.bounds[1]
+        elif primitive_kind == "qu":
+            quad_available = points is not None and len(points) == 4
+            labels[f"{side}_component_points_basis"] = (
+                "provider_ordered_quadrilateral_corners"
+                if quad_available else "unavailable"
+            )
+            if quad_available:
+                labels[f"{side}_quad_corner_order"] = "ul,ur,ll,lr"
+            if component.bounds is not None and quad_available:
+                values[f"{side}_quad_aabb_width"] = component.bounds[2] - component.bounds[0]
+                values[f"{side}_quad_aabb_height"] = component.bounds[3] - component.bounds[1]
+        else:
+            labels[f"{side}_component_points_basis"] = "unavailable"
+
+    drawing_sides = [
+        side for side, item in (("source", source), ("target", target))
+        if item.kind == "drawing_component"
+    ]
+    if len(drawing_sides) == 1:
+        side = drawing_sides[0]
+        component = source if side == "source" else target
+        component_kind = component.attributes.get("provider_component_kind")
+        if component_kind == "l":
+            for name in ("dx", "dy", "length", "unit_x", "unit_y"):
+                value = values.get(f"{side}_line_{name}")
+                if value is not None:
+                    values[f"line_{name}"] = value
+            for name in ("drawing_along_extent", "drawing_normal_extent"):
+                value = values.get(f"{side}_{name}")
+                if value is not None:
+                    values[name] = value
+            labels["line_points_basis"] = labels.get(
+                f"{side}_component_points_basis", "unavailable"
+            )
+            labels["line_projection_basis"] = labels.get(
+                f"{side}_projection_basis", "unavailable"
+            )
+        width = values.get(f"{side}_provider_stroke_width")
+        if width is not None:
+            values["provider_stroke_width"] = width
+            labels["provider_stroke_width_basis"] = "exact_parent_drawing_width"
+        labels["provider_stroke_width_status"] = labels.get(
+            f"{side}_provider_stroke_width_status", "unavailable"
+        )
+        labels["coordinate_space"] = component.coordinate_space or "unavailable"
+        labels["parent_paint_context_status"] = statuses[side]
+        if statuses[side] == "unavailable":
+            labels["parent_unavailable_reason"] = labels.get(
+                f"{side}_parent_unavailable_reason", "drawing_parent_not_found"
+            )
+        other = target if side == "source" else source
+        if text_direction is not None and other.kind == "text_character":
+            extents = line_extents.get(side)
+            if extents is not None and other.bounds is not None:
+                text_along, _text_normal = _project_bounds(other.bounds, text_direction)
+                values["along_axis_overlap"] = _interval_overlap(extents[0], text_along)
+                if other.origin is not None:
+                    text_normal_origin = _project_point(other.origin, text_direction)[1]
+                    values["normal_origin_delta"] = (
+                        text_normal_origin - sum(extents[1]) / 2.0
+                    )
+
+    return (
+        values,
+        labels,
+        (
+            parents["source"].observation_id if parents["source"] is not None else None,
+            statuses["source"],
+            parents["target"].observation_id if parents["target"] is not None else None,
+            statuses["target"],
+        ),
+    )
+
+
 def _append_candidate(
     candidates: list[NotationRelationshipCandidate],
     *,
@@ -1324,12 +1775,24 @@ def _append_candidate(
     intervening_ids: tuple[str, ...] = (),
     measurements: dict[str, float] | None = None,
     measurement_labels: dict[str, str] | None = None,
+    drawing_parent_by_component: Mapping[str, SpatialObservation],
+    drawing_parent_unavailable_reasons: Mapping[str, str],
+    text_direction: tuple[float, float] | None = None,
     max_candidate_edges: int,
 ) -> None:
     if len(candidates) >= max_candidate_edges:
         raise ValueError(
             "notation relationship candidate limit exceeded; no partial graph was returned"
         )
+    measured_values, labels, parent_references = _drawing_candidate_evidence(
+        source,
+        target,
+        measurements=measurements or {},
+        measurement_labels=measurement_labels or {},
+        drawing_parent_by_component=drawing_parent_by_component,
+        drawing_parent_unavailable_reasons=drawing_parent_unavailable_reasons,
+        text_direction=text_direction,
+    )
     candidates.append(NotationRelationshipCandidate(
         candidate_id=_candidate_id(
             page_map, source.observation_id, target.observation_id,
@@ -1346,8 +1809,12 @@ def _append_candidate(
         visibility=visibility,
         coordinate_space=coordinate_space,
         intervening_observation_ids=intervening_ids,
-        measurements=measurements or {},
-        measurement_labels=measurement_labels or {},
+        source_parent_drawing_observation_id=parent_references[0],
+        source_parent_provenance_status=parent_references[1],
+        target_parent_drawing_observation_id=parent_references[2],
+        target_parent_provenance_status=parent_references[3],
+        measurements=measured_values,
+        measurement_labels=labels,
     ))
 
 
@@ -1385,6 +1852,8 @@ def _append_page_geometry_candidate(
     coordinate_space: str,
     measurements: dict[str, float],
     measurement_labels: dict[str, str],
+    drawing_parent_by_component: Mapping[str, SpatialObservation],
+    drawing_parent_unavailable_reasons: Mapping[str, str],
     max_candidate_edges: int,
     existing_candidate_count: int = 0,
 ) -> None:
@@ -1394,6 +1863,14 @@ def _append_page_geometry_candidate(
         )
     source_owner = attribution_by_id[source.observation_id]
     target_owner = attribution_by_id[target.observation_id]
+    measured_values, labels, parent_references = _drawing_candidate_evidence(
+        source,
+        target,
+        measurements=measurements,
+        measurement_labels=measurement_labels,
+        drawing_parent_by_component=drawing_parent_by_component,
+        drawing_parent_unavailable_reasons=drawing_parent_unavailable_reasons,
+    )
     candidates.append(PageGeometryCandidate(
         candidate_id=_page_geometry_candidate_id(
             page_map, source.observation_id, target.observation_id, relationship_kind
@@ -1407,10 +1884,14 @@ def _append_page_geometry_candidate(
         source_owner_path=source_owner.owner_path,
         target_owner_attribution_status=target_owner.status,
         target_owner_path=target_owner.owner_path,
+        source_parent_drawing_observation_id=parent_references[0],
+        source_parent_provenance_status=parent_references[1],
+        target_parent_drawing_observation_id=parent_references[2],
+        target_parent_provenance_status=parent_references[3],
         relationship_kind=relationship_kind,
         coordinate_space=coordinate_space,
-        measurements=measurements,
-        measurement_labels=measurement_labels,
+        measurements=measured_values,
+        measurement_labels=labels,
     ))
 
 def _interval_overlap(
@@ -2404,6 +2885,9 @@ def build_notation_relationship_graph(
         }))
         for observation_id, references in layout_region_references.items()
     }
+    drawing_parent_by_component, drawing_parent_unavailable_reasons = (
+        _drawing_parent_index(spatial_map)
+    )
 
     correspondences, unmatched_rawdict_ids, unmatched_trace_ids, correspondence_report = (
         correlate_glyph_observations(
@@ -2701,6 +3185,8 @@ def build_notation_relationship_graph(
                 visibility="not_evaluated",
                 coordinate_space=None,
                 measurements={},
+                drawing_parent_by_component=drawing_parent_by_component,
+                drawing_parent_unavailable_reasons=drawing_parent_unavailable_reasons,
                 max_candidate_edges=remaining_candidate_edge_budget,
             )
 
@@ -2745,6 +3231,8 @@ def build_notation_relationship_graph(
                         right_position.along_origin - left_position.along_origin
                     ),
                 },
+                drawing_parent_by_component=drawing_parent_by_component,
+                drawing_parent_unavailable_reasons=drawing_parent_unavailable_reasons,
                 max_candidate_edges=remaining_candidate_edge_budget,
             )
 
@@ -2810,13 +3298,15 @@ def build_notation_relationship_graph(
                         coordinate_space=coordinate_space,
                         measurements={
                             "along_axis_overlap": overlap,
-                            "normal_origin_delta": (
-                                current_position.normal_origin
-                                - previous_position.normal_origin
-                            ),
-                        },
-                        max_candidate_edges=remaining_candidate_edge_budget,
-                    )
+                        "normal_origin_delta": (
+                            current_position.normal_origin
+                            - previous_position.normal_origin
+                        ),
+                    },
+                    drawing_parent_by_component=drawing_parent_by_component,
+                    drawing_parent_unavailable_reasons=drawing_parent_unavailable_reasons,
+                    max_candidate_edges=remaining_candidate_edge_budget,
+                )
             active_by_line[current_line].append(current)
 
     # Horizontal drawing primitives receive neutral cross-line projection edges
@@ -2865,8 +3355,10 @@ def build_notation_relationship_graph(
                 (character, position),
             ))
         for drawing, owner_path in drawing_members:
-            assert drawing.bounds is not None
-            along_bounds, normal_bounds = _project_bounds(drawing.bounds, direction)
+            projected_bounds = _project_drawing_component(drawing, direction)
+            if projected_bounds is None:
+                continue
+            along_bounds, normal_bounds = projected_bounds
             events.append((
                 along_bounds[0],
                 0,
@@ -2923,6 +3415,9 @@ def build_notation_relationship_graph(
                             "drawing_along_extent": along_bounds[1] - along_bounds[0],
                             "drawing_normal_extent": normal_bounds[1] - normal_bounds[0],
                         },
+                        drawing_parent_by_component=drawing_parent_by_component,
+                        drawing_parent_unavailable_reasons=drawing_parent_unavailable_reasons,
+                        text_direction=direction,
                         max_candidate_edges=remaining_candidate_edge_budget,
                     )
                 active_drawings[observation_id] = payload
@@ -2954,6 +3449,9 @@ def build_notation_relationship_graph(
                             "drawing_along_extent": along_bounds[1] - along_bounds[0],
                             "drawing_normal_extent": normal_bounds[1] - normal_bounds[0],
                         },
+                        drawing_parent_by_component=drawing_parent_by_component,
+                        drawing_parent_unavailable_reasons=drawing_parent_unavailable_reasons,
+                        text_direction=direction,
                         max_candidate_edges=remaining_candidate_edge_budget,
                     )
                 active_text[observation_id] = payload
@@ -3009,6 +3507,8 @@ def build_notation_relationship_graph(
                         "page_x_overlap": overlap_x,
                         "page_y_overlap": overlap_y,
                     },
+                    drawing_parent_by_component=drawing_parent_by_component,
+                    drawing_parent_unavailable_reasons=drawing_parent_unavailable_reasons,
                     max_candidate_edges=remaining_candidate_edge_budget,
                 )
             active.append(current)
@@ -3077,6 +3577,8 @@ def build_notation_relationship_graph(
                 coordinate_space=coordinate_space,
                 measurements=measurements,
                 measurement_labels=labels,
+                drawing_parent_by_component=drawing_parent_by_component,
+                drawing_parent_unavailable_reasons=drawing_parent_unavailable_reasons,
                 max_candidate_edges=remaining_candidate_edge_budget,
                 existing_candidate_count=len(candidates),
             )
@@ -3122,6 +3624,8 @@ def build_notation_relationship_graph(
                     coordinate_space=coordinate_space,
                     measurements=measurements,
                     measurement_labels=labels,
+                    drawing_parent_by_component=drawing_parent_by_component,
+                    drawing_parent_unavailable_reasons=drawing_parent_unavailable_reasons,
                     max_candidate_edges=remaining_candidate_edge_budget,
                     existing_candidate_count=len(candidates),
                 )
