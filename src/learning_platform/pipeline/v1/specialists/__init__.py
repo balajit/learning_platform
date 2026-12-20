@@ -25,6 +25,11 @@ from learning_platform.pipeline.v1.specialists.list_reconstruction import (
     ListReconstructionSpecialist,
     register_list_reconstruction_specialist,
 )
+from learning_platform.pipeline.v1.specialists.notation_claims import (
+    NotationClaimStageInput,
+    NotationClaimStageResult,
+    register_notation_claim_stage,
+)
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     NotationObservationLocator,
     PageFrameEvidence,
@@ -33,26 +38,27 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     build_page_spatial_map,
 )
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
+    NotationDrawingOwnerBinding,
     NotationOwnerReference,
-    NotationScopeQualification,
     NotationPageRegionReference,
     NotationRelationshipCandidate,
     NotationRelationshipGraph,
+    NotationScopeQualification,
     ScriptPositionEvidence,
     build_notation_relationship_graph,
     require_global_resolution_scope,
 )
 from learning_platform.pipeline.v1.specialists.page_layout import (
     PageLayoutCanonicalRegionReference,
+    PageLayoutColumnCandidate,
     PageLayoutComponentBounds,
     PageLayoutMap,
     PageLayoutObservationAccounting,
-    PageLayoutSpatialElement,
     PageLayoutRegionCandidate,
-    PageLayoutColumnCandidate,
+    PageLayoutSpatialElement,
+    PageLayoutSpatialRelationship,
     PageLayoutTraversal,
     PageLayoutTraversalEntry,
-    PageLayoutSpatialRelationship,
     build_page_layout_map,
 )
 from learning_platform.pipeline.v1.specialists.registry import (
@@ -60,11 +66,6 @@ from learning_platform.pipeline.v1.specialists.registry import (
     SpecialistProbe,
     SpecialistRegistry,
     SpecialistRunner,
-)
-from learning_platform.pipeline.v1.specialists.notation_claims import (
-    NotationClaimStageInput,
-    NotationClaimStageResult,
-    register_notation_claim_stage,
 )
 from learning_platform.pipeline.v1.specialists.tables import (
     TableCellCompleteness,
@@ -175,6 +176,7 @@ __all__ += [
 ]
 
 __all__ += [
+    "NotationDrawingOwnerBinding",
     "NotationOwnerReference",
     "NotationScopeQualification",
     "NotationPageRegionReference",

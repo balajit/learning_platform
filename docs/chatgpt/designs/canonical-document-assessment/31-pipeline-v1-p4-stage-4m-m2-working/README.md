@@ -62,6 +62,14 @@ G07 closes the drawing-observation reuse, exact parent paint-context, primitive-
 
 **Runtime status (2026-12-19):** G07 parent provenance and primitive-specific neutral measurements are implemented in the existing relationship/page-geometry candidates; the component remains separate from its exact P2 parent, and no sequence number is used to establish that link. Local specialist tests pass: relationship suite **108 passed**, reconstruction **4 passed**, G01 quadrilateral evidence **7 passed**, and paint-context/paint-relationship suites **13 passed**. Ruff and compile checks pass. Mypy remains red at 102 errors across 12 specialist files, and remote CI is pending. **Remaining gates:** production canonical owner binding for drawing source addresses and G16 held-out marker/family qualification; unowned drawings remain context-only. No semantic role selection or production qualification is claimed.
 
+## R1 — optional drawing-owner binding outcomes
+
+**Runtime status (2026-12-19):** Drawing observations now have deterministic binding results in the relationship graph and reconstruction output. A unique exact canonical `SourceAddress` link can bind the parent drawing and its nested component observations; missing links, conflicting identities, and multiple owner paths remain page-local with machine-readable reasons. Geometry-derived table assignments are not accepted as owner evidence. Binding records survive result serialization and identify the exact source observation IDs, so downstream consumers can distinguish owned from page-level drawing evidence without losing either.
+
+**Production-source limitation:** the V1 capture provider is PyMuPDF 2.2. It preserves drawing identities and nested component locators but exposes no documented drawing-to-canonical-owner relation. The active text/list producers create owners from text-span identities; the table producer’s drawing assignment is geometric and is rejected. Docling parent references are not crosswalked to V1 drawing identities. Thus ordinary capture-produced PDF drawings currently remain unbound; tests exercise the explicit association contract, not a production producer. Tagged-PDF structure parsing and its coverage remain unqualified. R1 is not claimed complete for production PDF owner association; G16 and semantic drawing interpretation remain out of scope.
+
+**Local verification:** relationship suite **112 passed**, reconstruction suite **5 passed**, quadrilateral evidence **7 passed, 10 deselected**, and paint-context/paint-relationship suites **13 passed**; Ruff, compile checks, and `git diff --check` pass. Targeted mypy remains red with **67 errors across the two modified specialist modules**; no clean type-check claim is made.
+
 
 ## G09 — accent hypotheses and marker models
 

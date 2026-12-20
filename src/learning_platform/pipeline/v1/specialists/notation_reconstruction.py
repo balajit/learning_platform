@@ -52,6 +52,7 @@ from learning_platform.pipeline.v1.specialists.notation_policy import (
 )
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
     RELATIONSHIP_RULE_VERSION,
+    NotationDrawingOwnerBinding,
     NotationOwnerReference,
     NotationPageRegionReference,
     NotationRelationshipGraph,
@@ -63,7 +64,7 @@ from learning_platform.pipeline.v1.specialists.notation_resolver import (
 )
 
 RECONSTRUCTION_PRODUCER = "notation_joint_reconstruction"
-RECONSTRUCTION_RULE_VERSION = "1.6"
+RECONSTRUCTION_RULE_VERSION = "1.7"
 MAX_GEOMETRY_SEEDED_PARSE_REQUESTS = 128
 MAX_GEOMETRY_SEEDED_PARSE_TOKENS = 64
 MAX_JOINT_GRAPH_NODES = 4096
@@ -184,6 +185,7 @@ class JointNotationReconstructionResult(BaseModel):
     effective_policy_digests: tuple[str, ...] = ()
     region_coverage_disposition: Literal["complete", "partial", "unavailable"] = "complete"
     region_coverage_reasons: tuple[str, ...] = ()
+    drawing_owner_bindings: tuple[NotationDrawingOwnerBinding, ...] = ()
     artifacts: tuple[NotationArtifact, ...] = ()
     geometry_seeded_parse_requests: tuple[GeometrySeededParseRequest, ...] = ()
     unprocessed_geometry_candidate_ids: tuple[str, ...] = ()
@@ -205,10 +207,19 @@ class JointNotationReconstructionResult(BaseModel):
             raise ValueError("unavailable reconstruction coverage requires unavailable layout evidence")
         artifact_ids = [item.artifact_id for item in self.artifacts]
         request_ids = [item.request_id for item in self.geometry_seeded_parse_requests]
+        binding_ids = [item.binding_id for item in self.drawing_owner_bindings]
+        binding_source_ids = [item.source_address_id for item in self.drawing_owner_bindings]
         if len(artifact_ids) != len(set(artifact_ids)):
             raise ValueError("joint notation reconstruction contains duplicate artifacts")
         if len(request_ids) != len(set(request_ids)):
             raise ValueError("joint notation reconstruction contains duplicate parse requests")
+        if (
+            len(binding_ids) != len(set(binding_ids))
+            or len(binding_source_ids) != len(set(binding_source_ids))
+            or tuple(sorted(self.drawing_owner_bindings, key=lambda item: item.binding_id))
+            != self.drawing_owner_bindings
+        ):
+            raise ValueError("reconstruction drawing owner bindings must be unique and sorted")
         if any(
             item.archive_id != self.archive_id
             or item.source_index_sha256 != self.source_index_sha256
@@ -2392,6 +2403,10 @@ def reconstruct_notation_jointly(
         "effective_policy_digests": list(resolution_result.effective_policy_digests),
         "region_coverage_disposition": region_coverage_disposition,
         "region_coverage_reasons": sorted(region_coverage_reasons),
+        "drawing_owner_bindings": [
+            item.model_dump(mode="json")
+            for item in relationship_graph.drawing_owner_bindings
+        ],
         "artifacts": [item.artifact_id for item in artifacts],
         "requests": [item.request_id for item in request_tuple],
         "unprocessed": sorted(set(unprocessed)),
@@ -2411,6 +2426,7 @@ def reconstruct_notation_jointly(
         effective_policy_digests=resolution_result.effective_policy_digests,
         region_coverage_disposition=region_coverage_disposition,
         region_coverage_reasons=tuple(sorted(region_coverage_reasons)),
+        drawing_owner_bindings=relationship_graph.drawing_owner_bindings,
         artifacts=artifacts,
         geometry_seeded_parse_requests=request_tuple,
         unprocessed_geometry_candidate_ids=tuple(sorted(set(unprocessed))),

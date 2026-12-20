@@ -23,6 +23,7 @@ from learning_platform.models.v1.document import (
     ListPayload,
     PageRecord,
     ReadingOrder,
+    SpatialBounds,
     TableCellPayload,
     TablePayload,
     TableRowPayload,
@@ -647,12 +648,35 @@ def test_non_text_observations_require_explicit_canonical_source_ownership(
     paragraph = next(
         item for item in document.nodes if item.type is ElementType.PARAGRAPH
     )
+    layout_map = build_page_layout_map(spatial_map)
+    source_observation_ids = tuple(
+        item.observation_id for item in spatial_map.observations
+    )
+    drawing_observation_payloads = tuple(
+        item.model_dump_json() for item in spatial_map.observations
+        if item.kind in {"drawing", "drawing_context", "drawing_component"}
+    )
+    unowned_graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    unowned_binding = next(
+        item for item in unowned_graph.drawing_owner_bindings
+        if item.source_address_id == drawing_address.stable_id
+    )
+    assert unowned_binding.status == "unbound"
+
     paragraph.source_addresses.append(drawing_address)
 
-    layout_map = build_page_layout_map(spatial_map)
     graph = build_notation_relationship_graph(
         spatial_map, document, layout_map=layout_map
     )
+    assert tuple(
+        item.observation_id for item in spatial_map.observations
+    ) == source_observation_ids
+    assert tuple(
+        item.model_dump_json() for item in spatial_map.observations
+        if item.kind in {"drawing", "drawing_context", "drawing_component"}
+    ) == drawing_observation_payloads
     attributions = {
         item.observation_id: item for item in graph.owner_attributions
     }
@@ -669,6 +693,27 @@ def test_non_text_observations_require_explicit_canonical_source_ownership(
         assert attribution.source_address_id == drawing_address.stable_id
         assert attribution.owner_path[-1].element_id == str(paragraph.id)
 
+    bindings = [
+        item for item in graph.drawing_owner_bindings
+        if item.source_address_id == drawing_address.stable_id
+    ]
+    assert len(bindings) == 1
+    assert bindings[0].status == "bound"
+    assert bindings[0].observation_ids == unowned_binding.observation_ids
+    assert bindings[0].reason_code == "exact_canonical_source_address"
+    assert set(bindings[0].observation_ids) == {
+        item.observation_id for item in spatial_map.observations
+        if item.source_address_id == drawing_address.stable_id
+        and item.kind in {"drawing", "drawing_context", "drawing_component"}
+    }
+    assert all(
+        item.locator.nested_path
+        for item in drawing_components
+    )
+    restored_graph = type(graph).model_validate_json(graph.model_dump_json())
+    assert restored_graph.verify_identity()
+    assert restored_graph.drawing_owner_bindings == graph.drawing_owner_bindings
+
     unbound = [
         item for item in graph.owner_attributions
         if item.status == "unattributed" and item.source_address_id is not None
@@ -681,6 +726,183 @@ def test_non_text_observations_require_explicit_canonical_source_ownership(
             if value.observation_id == item
         ).source_address_id is not None
     )
+
+
+def test_missing_drawing_owner_mapping_is_explicit_and_preserves_every_observation(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=build_page_layout_map(spatial_map)
+    )
+
+    drawing_observations = [
+        item for item in spatial_map.observations
+        if item.kind in {"drawing", "drawing_context", "drawing_component"}
+        and item.source_address_id is not None
+    ]
+    assert drawing_observations
+    bindings = {item.source_address_id: item for item in graph.drawing_owner_bindings}
+    for source_address_id in {item.source_address_id for item in drawing_observations}:
+        binding = bindings[source_address_id]
+        assert binding.status == "unbound"
+        assert binding.reason_code == "canonical_source_address_missing"
+        assert binding.owner_path == ()
+        assert set(binding.observation_ids) == {
+            item.observation_id for item in drawing_observations
+            if item.source_address_id == source_address_id
+        }
+    assert {
+        item.observation_id for item in drawing_observations
+    }.issubset(set(graph.unowned_observation_ids))
+
+
+def test_multiple_and_conflicting_drawing_owner_links_fail_closed(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    index = build_source_observation_index(archive)
+    drawing_address = next(
+        item.source_address for item in index.entries
+        if item.reference_kind == "source_address"
+        and item.source_address is not None
+        and item.source_address.element_type == "drawing"
+    )
+    assert drawing_address is not None
+    layout_map = build_page_layout_map(spatial_map)
+
+    multiple_document = _document_with_owners(archive, one_owner=False)
+    multiple_paragraphs = [
+        item for item in multiple_document.nodes
+        if item.type is ElementType.PARAGRAPH
+    ]
+    assert len(multiple_paragraphs) > 1
+    for paragraph in multiple_paragraphs:
+        paragraph.source_addresses.append(drawing_address)
+    multiple_graph = build_notation_relationship_graph(
+        spatial_map, multiple_document, layout_map=layout_map
+    )
+    multiple = next(
+        item for item in multiple_graph.drawing_owner_bindings
+        if item.source_address_id == drawing_address.stable_id
+    )
+    assert multiple.status == "multiple"
+    assert multiple.reason_code == "multiple_canonical_owner_paths"
+    assert not multiple.owner_path
+    assert set(multiple.observation_ids).issubset(
+        set(multiple_graph.unowned_observation_ids)
+    )
+
+    conflicting_document = _document_with_owners(archive, one_owner=False)
+    conflicting_paragraphs = [
+        item for item in conflicting_document.nodes
+        if item.type is ElementType.PARAGRAPH
+    ]
+    conflicting_paragraphs[0].source_addresses.append(drawing_address)
+    conflicting_paragraphs[1].source_addresses.append(
+        drawing_address.model_copy(update={"native_position": (999,)})
+    )
+    conflicting_graph = build_notation_relationship_graph(
+        spatial_map, conflicting_document, layout_map=layout_map
+    )
+    conflicting = next(
+        item for item in conflicting_graph.drawing_owner_bindings
+        if item.source_address_id == drawing_address.stable_id
+    )
+    assert conflicting.status == "conflicting"
+    assert conflicting.reason_code == "conflicting_source_address_identity"
+    assert not conflicting.owner_path
+    assert set(conflicting.observation_ids).issubset(
+        set(conflicting_graph.unowned_observation_ids)
+    )
+
+
+def test_exact_drawing_link_wins_over_overlapping_owner_geometry_and_is_order_stable(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=False)
+    paragraphs = [
+        item for item in document.nodes if item.type is ElementType.PARAGRAPH
+    ]
+    assert len(paragraphs) > 1
+    for paragraph in paragraphs:
+        paragraph.bounds = SpatialBounds(
+            x0=0, y0=0, x1=360, y1=220,
+            coordinate_space="mupdf-top-left-y-down-unrotated",
+        )
+    drawing_address = next(
+        item.source_address for item in build_source_observation_index(archive).entries
+        if item.reference_kind == "source_address"
+        and item.source_address is not None
+        and item.source_address.element_type == "drawing"
+    )
+    assert drawing_address is not None
+    paragraphs[0].source_addresses.append(drawing_address)
+
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=build_page_layout_map(spatial_map)
+    )
+    binding = next(
+        item for item in graph.drawing_owner_bindings
+        if item.source_address_id == drawing_address.stable_id
+    )
+    assert binding.status == "bound"
+    assert binding.owner_path[-1].element_id == str(paragraphs[0].id)
+
+    shuffled_map = PageSpatialMap.model_validate({
+        **spatial_map.model_dump(mode="python"),
+        "observations": list(reversed(spatial_map.observations)),
+    })
+    shuffled_document = document.model_copy(update={
+        "nodes": list(reversed(document.nodes)),
+    })
+    shuffled_graph = build_notation_relationship_graph(
+        shuffled_map,
+        shuffled_document,
+        layout_map=build_page_layout_map(shuffled_map),
+    )
+    assert shuffled_graph.drawing_owner_bindings == graph.drawing_owner_bindings
+
+
+def test_geometry_derived_table_drawing_link_is_not_owner_authority(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    drawing_address = next(
+        item.source_address for item in build_source_observation_index(archive).entries
+        if item.reference_kind == "source_address"
+        and item.source_address is not None
+        and item.source_address.element_type == "drawing"
+    )
+    assert drawing_address is not None
+    owner = next(item for item in document.nodes if item.type is ElementType.PARAGRAPH)
+    geometry_owner_container = DocumentElement(
+        id=uuid4(),
+        type=ElementType.SECTION,
+        page_number=spatial_map.page_number,
+        child_ids=[owner.id],
+        metadata={"p4_specialist": "table_reconstruction"},
+    )
+    owner.parent_id = geometry_owner_container.id
+    document.roots = [geometry_owner_container.id]
+    document.reading_order = ReadingOrder(root_ids=[geometry_owner_container.id])
+    document.nodes.append(geometry_owner_container)
+    owner.source_addresses.append(drawing_address)
+    document = CanonicalDocument.model_validate(document.model_dump(mode="python"))
+
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=build_page_layout_map(spatial_map)
+    )
+    binding = next(
+        item for item in graph.drawing_owner_bindings
+        if item.source_address_id == drawing_address.stable_id
+    )
+    assert binding.status == "unbound"
+    assert binding.reason_code == "geometric_table_assignment_rejected"
+    assert not binding.owner_path
 
 
 

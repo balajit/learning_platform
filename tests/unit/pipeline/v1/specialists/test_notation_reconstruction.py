@@ -15,6 +15,7 @@ from learning_platform.pipeline.v1.specialists.notation_candidates import (
     build_notation_candidate_set,
 )
 from learning_platform.pipeline.v1.specialists.notation_reconstruction import (
+    JointNotationReconstructionResult,
     _make_artifact,
     _node_tree,
     equation_payload_from_notation_artifact,
@@ -136,6 +137,53 @@ def test_joint_reconstruction_emits_source_addressed_typed_equation_artifacts(
     )
     assert repeated.reconstruction_id == result.reconstruction_id
     assert repeated.artifacts == result.artifacts
+
+
+def test_unowned_drawing_evidence_and_binding_reason_survive_reconstruction_serialization(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    source_observations = tuple(
+        item for item in spatial_map.observations
+        if item.kind in {"drawing", "drawing_context", "drawing_component"}
+    )
+    assert source_observations
+
+    graph, _candidate_set, _resolution, result = _reconstruct(
+        spatial_map, document
+    )
+    expected_ids = {
+        item.observation_id for item in source_observations
+        if item.source_address_id is not None
+    }
+    expected_bindings = tuple(
+        item for item in graph.drawing_owner_bindings
+        if set(item.observation_ids).intersection(expected_ids)
+    )
+    assert expected_bindings
+    assert all(
+        item.status == "unbound"
+        and item.reason_code == "canonical_source_address_missing"
+        and not item.owner_path
+        for item in expected_bindings
+    )
+    assert expected_ids.issubset({
+        observation_id
+        for item in result.drawing_owner_bindings
+        for observation_id in item.observation_ids
+    })
+
+    restored = JointNotationReconstructionResult.model_validate_json(
+        result.model_dump_json()
+    )
+    assert restored.drawing_owner_bindings == graph.drawing_owner_bindings
+    assert {
+        item.observation_id for item in source_observations
+    } == {
+        item.observation_id for item in spatial_map.observations
+        if item.kind in {"drawing", "drawing_context", "drawing_component"}
+    }
 
 
 def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(

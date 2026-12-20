@@ -18,7 +18,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from learning_platform.models.v1.document import CanonicalDocument, ElementType
+from learning_platform.models.v1.document import (
+    CanonicalDocument,
+    DocumentElement,
+    ElementType,
+)
 from learning_platform.models.v1.notation import NotationEnumerationReport
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     NotationEnumerationLimitError,
@@ -33,7 +37,7 @@ from learning_platform.pipeline.v1.specialists.page_layout import (
 )
 
 RELATIONSHIP_PRODUCER = "notation_relationships"
-RELATIONSHIP_RULE_VERSION = "3.0"
+RELATIONSHIP_RULE_VERSION = "4.0"
 PAGE_Y_DOWN_COORDINATE_SPACE = "mupdf-top-left-y-down-unrotated"
 
 OwnerElementType = Literal["paragraph", "list_item", "table_cell", "equation", "page_root"]
@@ -80,6 +84,41 @@ OwnerAttributionBasis = Literal[
     "source_address_not_bound",
     "no_source_address",
 ]
+DrawingOwnerBindingStatus = Literal[
+    "bound", "unbound", "multiple", "conflicting",
+]
+
+
+class NotationDrawingOwnerBinding(BaseModel):
+    """One exact source-address-to-owner outcome for a drawing and its components."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    binding_id: str = Field(min_length=64, max_length=64)
+    source_address_id: str = Field(min_length=1)
+    observation_ids: tuple[str, ...] = Field(min_length=1)
+    status: DrawingOwnerBindingStatus
+    reason_code: Literal[
+        "exact_canonical_source_address",
+        "canonical_source_address_missing",
+        "canonical_source_has_no_notation_owner",
+        "geometric_table_assignment_rejected",
+        "multiple_canonical_owner_paths",
+        "conflicting_source_address_identity",
+    ]
+    owner_path: tuple[NotationOwnerReference, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_binding(self) -> NotationDrawingOwnerBinding:
+        if tuple(sorted(set(self.observation_ids))) != self.observation_ids:
+            raise ValueError("drawing binding observation IDs must be unique and sorted")
+        if (self.status == "bound") != bool(self.owner_path):
+            raise ValueError("drawing binding owner path must match its status")
+        if (self.status == "bound") != (
+            self.reason_code == "exact_canonical_source_address"
+        ):
+            raise ValueError("drawing binding reason must match its disposition")
+        return self
 
 
 class NotationObservationOwnerAttribution(BaseModel):
@@ -745,6 +784,7 @@ class NotationRelationshipGraph(BaseModel):
     producer: str = RELATIONSHIP_PRODUCER
     rule_version: str = RELATIONSHIP_RULE_VERSION
     owner_attributions: tuple[NotationObservationOwnerAttribution, ...] = ()
+    drawing_owner_bindings: tuple[NotationDrawingOwnerBinding, ...] = ()
     script_positions: tuple[ScriptPositionEvidence, ...] = ()
     candidates: tuple[NotationRelationshipCandidate, ...] = ()
     page_geometry_candidates: tuple[PageGeometryCandidate, ...] = ()
@@ -772,6 +812,10 @@ class NotationRelationshipGraph(BaseModel):
             "owner_attributions": [
                 item.model_dump(mode="json")
                 for item in sorted(self.owner_attributions, key=lambda value: value.observation_id)
+            ],
+            "drawing_owner_bindings": [
+                item.model_dump(mode="json")
+                for item in sorted(self.drawing_owner_bindings, key=lambda value: value.binding_id)
             ],
             "script_positions": [
                 item.model_dump(mode="json")
@@ -839,6 +883,35 @@ class NotationRelationshipGraph(BaseModel):
         attribution_by_id = {
             item.observation_id: item for item in self.owner_attributions
         }
+        binding_ids = [item.binding_id for item in self.drawing_owner_bindings]
+        binding_source_ids = [item.source_address_id for item in self.drawing_owner_bindings]
+        binding_observation_ids = [
+            observation_id
+            for item in self.drawing_owner_bindings
+            for observation_id in item.observation_ids
+        ]
+        if (
+            len(binding_ids) != len(set(binding_ids))
+            or len(binding_source_ids) != len(set(binding_source_ids))
+            or len(binding_observation_ids) != len(set(binding_observation_ids))
+        ):
+            raise ValueError("drawing owner binding identities must be unique")
+        if tuple(sorted(
+            self.drawing_owner_bindings, key=lambda value: value.binding_id
+        )) != self.drawing_owner_bindings:
+            raise ValueError("drawing owner bindings must be sorted by identity")
+        for binding in self.drawing_owner_bindings:
+            for observation_id in binding.observation_ids:
+                attribution = attribution_by_id.get(observation_id)
+                if (
+                    attribution is None
+                    or attribution.source_address_id != binding.source_address_id
+                    or (binding.status == "bound") != (attribution.status == "attributed")
+                    or attribution.owner_path != binding.owner_path
+                ):
+                    raise ValueError(
+                        "drawing owner binding differs from its observation attribution"
+                    )
 
         def validate_parent_provenance(
             component_observation_id: str,
@@ -1120,41 +1193,54 @@ def notation_owner_key(path: tuple[NotationOwnerReference, ...]) -> OwnerKey:
     return tuple((item.element_id, item.element_type) for item in path)
 
 
+def _owner_path_for_element(
+    element: DocumentElement,
+    nodes: Mapping[str, DocumentElement],
+    page_number: int,
+) -> tuple[NotationOwnerReference, ...]:
+    chain: list[NotationOwnerReference] = []
+    current = element
+    visited: set[str] = set()
+    while True:
+        if current.page_number not in (None, page_number):
+            raise ValueError("canonical owner hierarchy crosses a physical page boundary")
+        current_id = str(current.id)
+        if current_id in visited:
+            raise ValueError("canonical owner hierarchy contains a cycle")
+        visited.add(current_id)
+        owner_type = _OWNER_TYPES.get(current.type)
+        if owner_type is not None:
+            chain.append(NotationOwnerReference(
+                element_id=current_id, element_type=owner_type
+            ))
+        if current.parent_id is None:
+            break
+        parent = nodes.get(str(current.parent_id))
+        if parent is None:
+            raise ValueError("canonical owner hierarchy contains a dangling parent")
+        current = parent
+    return tuple(reversed(chain))
+
+
 def _owner_paths(
-    document: CanonicalDocument, page_number: int
+    document: CanonicalDocument,
+    page_number: int,
+    *,
+    excluded_source_ids: set[str] | None = None,
 ) -> dict[str, tuple[NotationOwnerReference, ...]]:
     nodes = {str(item.id): item for item in document.nodes}
     paths: dict[str, tuple[NotationOwnerReference, ...]] = {}
+    excluded = excluded_source_ids or set()
 
     for element in document.nodes:
         if element.page_number not in (None, page_number):
             continue
-        chain: list[NotationOwnerReference] = []
-        current = element
-        visited: set[str] = set()
-        while True:
-            if current.page_number not in (None, page_number):
-                raise ValueError("canonical owner hierarchy crosses a physical page boundary")
-            current_id = str(current.id)
-            if current_id in visited:
-                raise ValueError("canonical owner hierarchy contains a cycle")
-            visited.add(current_id)
-            owner_type = _OWNER_TYPES.get(current.type)
-            if owner_type is not None:
-                chain.append(NotationOwnerReference(
-                    element_id=current_id, element_type=owner_type
-                ))
-            if current.parent_id is None:
-                break
-            parent = nodes.get(str(current.parent_id))
-            if parent is None:
-                raise ValueError("canonical owner hierarchy contains a dangling parent")
-            current = parent
-
-        owner_path = tuple(reversed(chain))
+        owner_path = _owner_path_for_element(element, nodes, page_number)
         if not owner_path:
             continue
         for address in element.source_addresses:
+            if address.stable_id in excluded:
+                continue
             if address.document_id != document.document_id:
                 raise ValueError("canonical owner contains a source from another document")
             if address.page_number != page_number:
@@ -1167,6 +1253,126 @@ def _owner_paths(
                     f"source observation {address.stable_id} has conflicting canonical owners"
                 )
     return paths
+
+
+def _drawing_owner_binding_records(
+    spatial_map: PageSpatialMap,
+    document: CanonicalDocument,
+) -> tuple[NotationDrawingOwnerBinding, ...]:
+    observations_by_source: dict[str, list[SpatialObservation]] = defaultdict(list)
+    for observation in spatial_map.observations:
+        if (
+            observation.kind in {"drawing", "drawing_context", "drawing_component"}
+            and observation.source_address_id is not None
+        ):
+            observations_by_source[observation.source_address_id].append(observation)
+
+    nodes = {str(item.id): item for item in document.nodes}
+
+    def has_geometric_table_assignment(element: DocumentElement) -> bool:
+        current: DocumentElement | None = element
+        visited: set[str] = set()
+        while current is not None:
+            current_id = str(current.id)
+            if current_id in visited:
+                break
+            visited.add(current_id)
+            if current.metadata.get("p4_specialist") == "table_reconstruction":
+                return True
+            current = (
+                nodes.get(str(current.parent_id))
+                if current.parent_id is not None else None
+            )
+        return False
+
+    records: list[NotationDrawingOwnerBinding] = []
+    for source_address_id, source_observations in sorted(observations_by_source.items()):
+        observation_ids = {
+            item.observation_id for item in source_observations
+        }
+        matches = [
+            (element, address)
+            for element in document.nodes
+            for address in element.source_addresses
+            if address.stable_id == source_address_id
+        ]
+        address_identities = {address.model_dump_json() for _, address in matches}
+        root_positions = {
+            item.source_order for item in source_observations
+            if item.kind in {"drawing", "drawing_context"}
+        }
+        if len(address_identities) > 1 or any(
+            address.document_id != document.document_id
+            or address.page_number != spatial_map.page_number
+            or address.element_type != "drawing"
+            or len(root_positions) != 1
+            or address.native_position != next(iter(root_positions), ())
+            for _, address in matches
+        ):
+            status: DrawingOwnerBindingStatus = "conflicting"
+            reason_code = "conflicting_source_address_identity"
+            owner_path: tuple[NotationOwnerReference, ...] = ()
+        else:
+            explicit_matches = [
+                (element, address)
+                for element, address in matches
+                if not has_geometric_table_assignment(element)
+            ]
+            if not matches:
+                status = "unbound"
+                reason_code = "canonical_source_address_missing"
+                owner_path = ()
+            elif not explicit_matches:
+                status = "unbound"
+                reason_code = "geometric_table_assignment_rejected"
+                owner_path = ()
+            else:
+                candidate_paths = {
+                    _owner_path_for_element(element, nodes, spatial_map.page_number)
+                    for element, _address in explicit_matches
+                }
+                candidate_paths.discard(())
+                if not candidate_paths:
+                    status = "unbound"
+                    reason_code = "canonical_source_has_no_notation_owner"
+                    owner_path = ()
+                else:
+                    deepest_paths = {
+                        path for path in candidate_paths
+                        if not any(
+                            len(other) > len(path) and other[:len(path)] == path
+                            for other in candidate_paths
+                        )
+                    }
+                    if len(deepest_paths) > 1:
+                        status = "multiple"
+                        reason_code = "multiple_canonical_owner_paths"
+                        owner_path = ()
+                    else:
+                        status = "bound"
+                        reason_code = "exact_canonical_source_address"
+                        owner_path = next(iter(deepest_paths))
+
+        binding_identity = {
+            "archive_id": spatial_map.archive_id,
+            "source_index_sha256": spatial_map.source_index_sha256,
+            "page_number": spatial_map.page_number,
+            "source_address_id": source_address_id,
+            "observation_ids": sorted(observation_ids),
+            "status": status,
+            "reason_code": reason_code,
+            "owner_path": notation_owner_key(owner_path),
+        }
+        binding_id = _relationship_graph_identity_digest(binding_identity)
+        records.append(NotationDrawingOwnerBinding(
+            binding_id=binding_id,
+            source_address_id=source_address_id,
+            observation_ids=tuple(sorted(observation_ids)),
+            status=status,
+            reason_code=reason_code,
+            owner_path=owner_path,
+        ))
+    return tuple(sorted(records, key=lambda item: item.binding_id))
 
 
 def _finite_pair(value: object) -> tuple[float, float] | None:
@@ -2904,7 +3110,17 @@ def build_notation_relationship_graph(
         0, max_candidate_edges - correspondence_edge_count
     )
 
-    canonical_owner_paths = _owner_paths(working_document, spatial_map.page_number)
+    drawing_owner_bindings = _drawing_owner_binding_records(
+        spatial_map, working_document
+    )
+    drawing_source_ids = {
+        item.source_address_id for item in drawing_owner_bindings
+    }
+    canonical_owner_paths = _owner_paths(
+        working_document,
+        spatial_map.page_number,
+        excluded_source_ids=drawing_source_ids,
+    )
     page_root_paths: dict[str, tuple[NotationOwnerReference, ...]] = {}
     for observation in spatial_map.observations:
         if observation.kind != "text_character" or observation.source_address_id is None:
@@ -2918,6 +3134,16 @@ def build_notation_relationship_graph(
             ),),
         )
     owner_paths = {**page_root_paths, **canonical_owner_paths}
+    bound_drawing_source_ids = {
+        item.source_address_id
+        for item in drawing_owner_bindings
+        if item.status == "bound"
+    }
+    owner_paths.update({
+        item.source_address_id: item.owner_path
+        for item in drawing_owner_bindings
+        if item.status == "bound"
+    })
     line_metadata = _line_metadata(spatial_map)
     span_flags = _span_flags_by_source(spatial_map)
     span_font_sizes = _span_font_sizes_by_source(spatial_map)
@@ -2947,6 +3173,7 @@ def build_notation_relationship_graph(
                 basis=(
                     "canonical_source_address"
                     if source_id in canonical_owner_paths
+                    or source_id in bound_drawing_source_ids
                     else "page_root_scope"
                 ),
                 owner_path=owner_path,
@@ -3799,6 +4026,10 @@ def build_notation_relationship_graph(
             item.model_dump(mode="json")
             for item in sorted(owner_attributions, key=lambda value: value.observation_id)
         ],
+        "drawing_owner_bindings": [
+            item.model_dump(mode="json")
+            for item in drawing_owner_bindings
+        ],
         "script_positions": [
             item.model_dump(mode="json")
             for item in sorted(script_positions, key=lambda value: value.observation_id)
@@ -3854,6 +4085,7 @@ def build_notation_relationship_graph(
         owner_attributions=tuple(sorted(
             owner_attributions, key=lambda item: item.observation_id
         )),
+        drawing_owner_bindings=drawing_owner_bindings,
         script_positions=tuple(sorted(
             script_positions, key=lambda item: item.observation_id
         )),
