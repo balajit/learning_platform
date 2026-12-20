@@ -5,6 +5,7 @@ import math
 import subprocess
 import sys
 from collections import defaultdict
+from copy import deepcopy
 from pathlib import Path
 from statistics import median
 from types import SimpleNamespace
@@ -1379,6 +1380,98 @@ def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
             },
             "sd05.function.application.v1",
         ),
+        (
+            "additive-with-number",
+            "(x+1)′",
+            {
+                "sd05.expression.grouped.v1",
+                "sd05.expression.additive.binary.v1",
+                "sd05.primary.number.v1",
+            },
+            "sd05.expression.grouped.v1",
+        ),
+        (
+            "implicit-multiplication",
+            "(2x)′",
+            {
+                "sd05.expression.grouped.v1",
+                "sd05.expression.juxtaposition.standard.v1",
+                "sd05.expression.juxtaposition.v1",
+                "sd05.primary.number.v1",
+                "sd05.expression.adjacent.identifier.v1",
+            },
+            "sd05.expression.grouped.v1",
+        ),
+        (
+            "explicit-multiplication",
+            "(x*y)′",
+            {
+                "sd05.expression.grouped.v1",
+                "sd05.expression.multiplicative.v1",
+            },
+            "sd05.expression.grouped.v1",
+        ),
+        (
+            "division-base",
+            "(3/4)′",
+            {
+                "sd05.expression.grouped.v1",
+                "sd05.expression.multiplicative.division.right.v1",
+                "sd05.primary.number.v1",
+            },
+            "sd05.expression.grouped.v1",
+        ),
+        (
+            "unary-composite",
+            "(-x)′",
+            {
+                "sd05.expression.grouped.v1",
+                "sd05.expression.unary.v1",
+            },
+            "sd05.expression.grouped.v1",
+        ),
+        (
+            "power-and-number",
+            "(x^2+1)′",
+            {
+                "sd05.expression.grouped.v1",
+                "sd05.expression.additive.binary.v1",
+                "sd05.expression.power.v1",
+                "sd05.primary.number.v1",
+            },
+            "sd05.expression.grouped.v1",
+        ),
+        (
+            "superscript-composite",
+            "(x²+1)′",
+            {
+                "sd05.expression.grouped.v1",
+                "sd05.expression.additive.binary.v1",
+                "sd05.expression.script_attachment.unary_postfix_list.v1",
+                "sd05.script_operand_list.single.v1",
+            },
+            "sd05.expression.grouped.v1",
+        ),
+        (
+            "function-pair-with-number",
+            "sin(x,2)′",
+            {
+                "sd05.function.application.v1",
+                "sd05.function.argument_list.pair.v1",
+                "sd05.primary.number.v1",
+            },
+            "sd05.function.application.v1",
+        ),
+        (
+            "function-pair-with-product",
+            "sin(x*y,z)′",
+            {
+                "sd05.function.application.v1",
+                "sd05.function.argument_list.pair.v1",
+                "sd05.expression.multiplicative.v1",
+            },
+            "sd05.function.application.v1",
+        ),
     ),
 )
 def test_prime_composite_bases_project_exact_g08_ownership(
@@ -1416,6 +1509,9 @@ def test_prime_composite_bases_project_exact_g08_ownership(
             item.grammar_production_ids for item in candidate_set.candidates
         ],
     }
+    ownership_by_id = {
+        item.hypothesis_id: item for item in resolution.ownership_validations
+    }
     projected_roots = {
         item.root_production_id: item
         for item in resolution.structure_hypotheses
@@ -1452,18 +1548,42 @@ def test_prime_composite_bases_project_exact_g08_ownership(
                         token_ids, child_production_ids,
                     ))
                 pending.extend(reversed(rhs_children))
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
     assert expected_projection_ids.issubset(projected_roots), {
-        "parse_nodes": parse_node_rows,
-        "alternatives": [
+        "projected_root_ids": sorted(projected_roots),
+        "hypotheses": [
             (
-                alternative.get("complete"),
-                alternative.get("production_ids"),
-                (alternative.get("root") or {}).get("production_id")
-                if isinstance(alternative.get("root"), dict) else None,
+                item.root_production_id,
+                item.disposition,
+                ownership_by_id[item.hypothesis_id].disposition
+                if item.hypothesis_id in ownership_by_id else None,
+                ownership_by_id[item.hypothesis_id].reason_codes
+                if item.hypothesis_id in ownership_by_id else (),
             )
+            for item in resolution.structure_hypotheses
+            if item.grammar_candidate_ids
+            and any(item.grammar_candidate_ids[0] == candidate.candidate_id
+                    for candidate in prime_candidates)
+        ],
+        "unsupported_subtrees": [
+            (
+                item.grammar_production_ids,
+                "".join(
+                    token.text for token in sorted(
+                        (tokens_by_id[token_id] for token_id in item.source_token_ids),
+                        key=lambda token: token.source_order_start,
+                    )
+                ),
+            )
+            for item in resolution.decisions
+            if item.structure_kind == "unsupported_pattern"
+        ],
+        "parse_productions": [
+            alternative.get("production_ids")
             for candidate in prime_candidates
             for alternative in candidate.parse_alternatives
         ],
+        "parse_nodes": parse_node_rows,
     }
     prime_roots = [
         item for item in resolution.structure_hypotheses
@@ -1481,6 +1601,23 @@ def test_prime_composite_bases_project_exact_g08_ownership(
         if item.role == "prime_base"
     }
     assert base_root_ids
+    assert base_root_ids.issubset(hypotheses_by_id), {
+        "missing_base_hypothesis_ids": sorted(base_root_ids - set(hypotheses_by_id)),
+        "unresolved_hypotheses": [
+            (
+                item.root_production_id,
+                validation.disposition,
+                validation.reason_codes,
+                tuple(
+                    violation.model_dump(mode="json")
+                    for violation in validation.violations
+                ),
+            )
+            for item in resolution.structure_hypotheses
+            for validation in (ownership_by_id[item.hypothesis_id],)
+            if validation.disposition != "valid"
+        ],
+    }
     actual_base_production_ids = {
         hypotheses_by_id[item].root_production_id for item in base_root_ids
     }
@@ -1592,6 +1729,15 @@ def test_prime_composite_bases_project_exact_g08_ownership(
         "notation.prime.postfix.v1" in interpretation.grammar_production_ids
         for artifact in reconstruction.artifacts
         for interpretation in artifact.interpretations
+    )
+    reconstructed_source = "".join(
+        token.text for token in sorted(
+            candidate_set.tokens, key=lambda token: token.source_order_start
+        )
+    )
+    assert reconstructed_source == source_text
+    assert any(
+        artifact.source_text == source_text for artifact in reconstruction.artifacts
     )
     assert all(
         "derivative" not in production_id
@@ -1912,31 +2058,13 @@ def test_function_argument_lists_reject_missing_or_misplaced_separators(
     )
 
 
-@pytest.mark.parametrize(
-    ("case_name", "source_text", "unsupported_production_id"),
-    (
-        (
-            "multiplicative-base",
-            "(a*b)′",
-            "sd05.expression.multiplicative.v1",
-        ),
-        (
-            "multiplicative-function-argument",
-            "sin(a*b,c)′",
-            "sd05.expression.multiplicative.v1",
-        ),
-    ),
-)
-def test_prime_composite_projection_rejects_unmapped_productions(
+def test_unsupported_prime_subtree_emits_source_scoped_incomplete_decision(
     tmp_path: Path,
-    case_name: str,
-    source_text: str,
-    unsupported_production_id: str,
 ) -> None:
-    source = tmp_path / f"unsupported-composite-prime-{case_name}.pdf"
+    source = tmp_path / "unsupported-composite-prime.pdf"
     source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
     page = source_document.new_page(width=320, height=180)
-    page.insert_text((32, 64), source_text, fontname="korea", fontsize=18)
+    page.insert_text((32, 64), "(a/bc)′", fontname="korea", fontsize=18)
     source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
     source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
 
@@ -1946,15 +2074,160 @@ def test_prime_composite_projection_rejects_unmapped_productions(
         spatial_map, document, layout_map=build_page_layout_map(spatial_map)
     )
     candidate_set = build_notation_candidate_set(spatial_map, graph)
+    unsupported_production_id = (
+        "sd05.expression.multiplicative.division.single_letter_product.v1"
+    )
     assert any(
         unsupported_production_id in candidate.grammar_production_ids
         and "notation.prime.postfix.v1" in candidate.grammar_production_ids
         for candidate in candidate_set.candidates
     )
     resolution = resolve_notation_candidates(spatial_map, graph, candidate_set)
-    assert not any(
+    assert any(
         item.origin_kind == "grammar_root"
         and item.root_production_id == "notation.prime.postfix.v1"
+        for item in resolution.structure_hypotheses
+    )
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    issues = [
+        item for item in resolution.decisions
+        if item.structure_kind == "unsupported_pattern"
+        and item.disposition == "unresolved"
+        and unsupported_production_id in item.grammar_production_ids
+    ]
+    assert issues
+    assert all(
+        "".join(tokens_by_id[token_id].text for token_id in item.source_token_ids)
+        == "a/bc"
+        for item in issues
+    )
+    assert all(
+        item.evidence_token_ids == item.source_token_ids
+        and item.evidence_observation_ids == item.source_observation_ids
+        for item in issues
+    )
+
+
+def test_rejected_function_root_does_not_publish_projected_descendants(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "malformed-composite-function-parent.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=420, height=180)
+    page.insert_text((32, 64), "sin(a+b)′", fontname="korea", fontsize=18)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=build_page_layout_map(spatial_map)
+    )
+    original_candidate_set = build_notation_candidate_set(spatial_map, graph)
+    prime_token_id = next(
+        item.token_id for item in original_candidate_set.tokens if item.text == "′"
+    )
+    changed_candidate_ids: set[str] = set()
+    changed_candidates = []
+
+    def contains_additive(value: object) -> bool:
+        if isinstance(value, dict):
+            if value.get("production_id") in {
+                "sd05.expression.additive.binary.v1",
+                "sd05.expression.additive.binary.right.v1",
+            }:
+                return True
+            return any(contains_additive(child) for child in value.values())
+        if isinstance(value, (list, tuple)):
+            return any(contains_additive(child) for child in value)
+        return False
+
+    def corrupt_function_parent(value: object) -> int:
+        if isinstance(value, dict):
+            changed = 0
+            if (
+                value.get("production_id") in {
+                    "sd05.function.application.v1",
+                    "sd05.function.application.ambiguous.v1",
+                }
+                and contains_additive(value.get("rhs_children", ()))
+            ):
+                token_ids = list(value.get("token_ids", ()))
+                if prime_token_id not in token_ids:
+                    value["token_ids"] = [*token_ids, prime_token_id]
+                    changed += 1
+            for child in value.values():
+                changed += corrupt_function_parent(child)
+            return changed
+        if isinstance(value, (list, tuple)):
+            return sum(corrupt_function_parent(child) for child in value)
+        return 0
+
+    total_mutations = 0
+    for candidate in original_candidate_set.candidates:
+        alternatives = deepcopy(candidate.parse_alternatives)
+        changed_alternatives = tuple(
+            {**alternative, "root": root}
+            if (root := alternative.get("root")) is not None
+            and corrupt_function_parent(root)
+            else alternative
+            for alternative in alternatives
+        )
+        # Count only alternatives that actually contain the deliberately
+        # corrupted parent, without mutating the already edited copies again.
+        changed_alternatives_count = sum(
+            1 for before, after in zip(
+                candidate.parse_alternatives, changed_alternatives, strict=True
+            )
+            if before != after
+        )
+        if changed_alternatives_count:
+            total_mutations += changed_alternatives_count
+            changed_candidate_ids.add(candidate.candidate_id)
+            changed_candidates.append(candidate.model_copy(update={
+                "parse_alternatives": changed_alternatives,
+            }))
+        else:
+            changed_candidates.append(candidate)
+
+    assert total_mutations > 0
+    candidate_payload = {
+        "archive_id": original_candidate_set.archive_id,
+        "source_index_sha256": original_candidate_set.source_index_sha256,
+        "relationship_graph_id": original_candidate_set.relationship_graph_id,
+        "page_number": original_candidate_set.page_number,
+        "tokens": [item.model_dump(mode="json") for item in original_candidate_set.tokens],
+        "candidates": [item.model_dump(mode="json") for item in changed_candidates],
+        "terminal_dispositions": [
+            item.model_dump(mode="json")
+            for item in original_candidate_set.terminal_dispositions
+        ],
+        "source_text_observation_ids": list(
+            original_candidate_set.source_text_observation_ids
+        ),
+        "unconsumed_observation_ids": list(
+            original_candidate_set.unconsumed_observation_ids
+        ),
+        "rule_version": original_candidate_set.rule_version,
+    }
+    candidate_set = original_candidate_set.model_copy(update={
+        "candidate_set_id": _notation_candidate_digest(candidate_payload),
+        "candidates": tuple(changed_candidates),
+    })
+    resolution = resolve_notation_candidates(spatial_map, graph, candidate_set)
+
+    assert not any(
+        item.grammar_candidate_ids
+        and set(item.grammar_candidate_ids).intersection(changed_candidate_ids)
+        and item.root_production_id in {
+            "sd05.lexical.identifier_alternative.v1",
+            "sd05.function.argument_list.single.v1",
+            "sd05.function.argument_list.pair.v1",
+            "sd05.function.argument_list.nary.v1",
+            "sd05.function.application.v1",
+            "sd05.function.application.ambiguous.v1",
+            "notation.prime.postfix.v1",
+        }
         for item in resolution.structure_hypotheses
     )
 

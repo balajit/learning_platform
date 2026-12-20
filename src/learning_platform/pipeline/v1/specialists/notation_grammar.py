@@ -2473,6 +2473,47 @@ def materialize_sd05_earley_result(
             for production_id in identifiers if production_id in SD05_PRODUCTION_ADMISSION
         }
 
+    def _child_at_rhs_role(node: ParseNode, role: str) -> ParseNode | None:
+        """Return the child occupying the designated RHS role, or None."""
+        admission = SD05_PRODUCTION_ADMISSION.get(node.production_id)
+        if admission is None:
+            return None
+        for position in admission.rhs_role_map.positions:
+            if position.position_kind == "child" and position.role == role:
+                rhs_children = node.rhs_children if node.rhs_children else node.children
+                if position.rhs_index < len(rhs_children):
+                    return rhs_children[position.rhs_index]
+                return None
+        return None
+
+    def _walks_through_prime_in_wrapper(child: ParseNode) -> bool:
+        """Walk through explicitly authorized transparent wrappers to find
+        notation.prime.postfix.v1 occupying the designated grammatical role."""
+        current = child
+        while True:
+            if current.production_id == "notation.prime.postfix.v1":
+                return True
+            admission = SD05_PRODUCTION_ADMISSION.get(current.production_id)
+            if admission is None:
+                return False
+            disposition = admission.manifest_entry.admission_disposition
+            if (
+                disposition != "TRANSPARENT_WRAPPER"
+                and current.production_id
+                not in {"sd05.expression.grouped.v1", "sd05.expression.grouped.bracket.v1"}
+            ):
+                return False
+            child_positions = [
+                p for p in admission.rhs_role_map.positions
+                if p.position_kind == "child"
+            ]
+            if len(child_positions) != 1:
+                return False
+            rhs_children = current.rhs_children if current.rhs_children else current.children
+            if child_positions[0].rhs_index >= len(rhs_children):
+                return False
+            current = rhs_children[child_positions[0].rhs_index]
+
     def lexical_prerequisite(prerequisite_id: str, node: ParseNode) -> PrerequisiteEvaluation:
         token_ids = _flatten_tokens(node)
         if len(token_ids) != 1 or token_ids[0] not in token_by_id:
@@ -2515,13 +2556,20 @@ def materialize_sd05_earley_result(
         }:
             return lexical_prerequisite(prerequisite_id, node)
         if prerequisite_id == "notation.prime_postfix_base":
-            base_nodes = tree_children(node)
-            has_prime_base = bool(base_nodes) and any(
-                child.production_id == "notation.prime.postfix.v1"
-                or "notation.prime.postfix.v1" in node_production_ids(child)
-                for child in base_nodes
-            )
-            token_ids = _flatten_tokens(node)
+            # Resolve the designated RHS role (script_base) through the
+            # authoritative role map, then validate the exact production.
+            base_node = _child_at_rhs_role(node, "script_base")
+            if base_node is None:
+                token_ids = _flatten_tokens(node)
+                return PrerequisiteEvaluation(
+                    prerequisite_id,
+                    "violated",
+                    evidence_ids=source_observations(token_ids),
+                    source_token_ids=token_ids,
+                    reason_codes=("prime_base_not_present",),
+                )
+            has_prime_base = _walks_through_prime_in_wrapper(base_node)
+            token_ids = _flatten_tokens(base_node)
             return PrerequisiteEvaluation(
                 prerequisite_id,
                 "satisfied" if has_prime_base else "violated",
@@ -2530,15 +2578,20 @@ def materialize_sd05_earley_result(
                 reason_codes=() if has_prime_base else ("prime_base_not_present",),
             )
         if prerequisite_id == "notation.prime_function_application":
-            candidate = next(
-                (child for child in tree_children(node) if child.kind != "delimiter"),
-                None,
-            )
-            is_prime_function = candidate is not None and (
-                candidate.production_id == "notation.prime.postfix.v1"
-                or "notation.prime.postfix.v1" in node_production_ids(candidate)
-            )
-            token_ids = _flatten_tokens(node)
+            # Resolve the designated RHS role (function_name) instead of
+            # selecting the first non-delimiter child.
+            function_node = _child_at_rhs_role(node, "function_name")
+            if function_node is None:
+                token_ids = _flatten_tokens(node)
+                return PrerequisiteEvaluation(
+                    prerequisite_id,
+                    "violated",
+                    evidence_ids=source_observations(token_ids),
+                    source_token_ids=token_ids,
+                    reason_codes=("prime_function_name_not_present",),
+                )
+            is_prime_function = _walks_through_prime_in_wrapper(function_node)
+            token_ids = _flatten_tokens(function_node)
             return PrerequisiteEvaluation(
                 prerequisite_id,
                 "satisfied" if is_prime_function else "violated",
