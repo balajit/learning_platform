@@ -21,6 +21,7 @@ from pydantic import (
     model_validator,
 )
 
+from learning_platform.models.v1.notation import NotationOwnerReference
 from learning_platform.pipeline.scientific_symbol_registry import (
     UNIT_REGISTRY_VERSION,
     V1_UNIT_SYMBOLS,
@@ -32,7 +33,11 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 from learning_platform.pipeline.v1.specialists.notation_grammar import (
     CONVENTION_PROFILE_VERSION,
     GRAMMAR_VERSION,
+    MATERIALIZER_VERSION,
     PARSER_VERSION,
+    PRODUCTION_ADMISSION_VERSION,
+    RHS_ROLE_MAP_VERSION,
+    GrammarLimitEvent,
     GrammarResult,
     chemical_element_symbol,
     chemical_symbol_segments,
@@ -40,15 +45,15 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
     parse_alternative_dict,
     parse_notation_tokens,
 )
+from learning_platform.pipeline.v1.specialists.notation_manifest import MANIFEST_VERSION
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
-    NotationOwnerReference,
     NotationRelationshipGraph,
     notation_owner_key,
 )
 
 CANDIDATE_PRODUCER = "notation_candidates"
-CANDIDATE_RULE_VERSION = "1.15"
-TOKEN_RULE_VERSION = "1.7"
+CANDIDATE_RULE_VERSION = "1.17"
+TOKEN_RULE_VERSION = "1.8"
 
 LexicalKind = Literal[
     "identifier_candidate",
@@ -66,6 +71,7 @@ LexicalKind = Literal[
     "chemical_symbol_sequence_candidate",
     "ellipsis_candidate",
     "differential_candidate",
+    "prime_candidate",
     "unknown",
 ]
 
@@ -80,6 +86,7 @@ _V1_DIFFERENTIAL_TOKENS = frozenset({
 })
 
 _V1_UNIT_SYMBOLS = V1_UNIT_SYMBOLS
+PRIME_MARK_MULTIPLICITIES = {"′": 1, "″": 2, "‴": 3, "⁗": 4, "'": 1}
 
 
 class NotationLexicalAlternative(BaseModel):
@@ -289,20 +296,18 @@ class NotationCandidate(BaseModel):
     grammar_partial_token_ids: tuple[str, ...] = ()
     grammar_forest_only_token_ids: tuple[str, ...] = ()
     grammar_projection_outcome: Literal["complete", "limited", "not_requested", "unavailable"] = "complete"
-    grammar_projection_limit_name: str | None = None
-    grammar_projection_limit_value: int | None = Field(default=None, ge=1)
     partial_projection_limit_exceeded: bool = False
-    partial_projection_limit_name: str | None = None
-    partial_projection_limit_value: int | None = Field(default=None, ge=1)
+    grammar_limit_events: tuple[GrammarLimitEvent, ...] = ()
     family_labels: tuple[str, ...] = ()
     structural_prerequisites: tuple[str, ...] = ()
     grammar_version: str = GRAMMAR_VERSION
     convention_profile_version: str = CONVENTION_PROFILE_VERSION
     parser_version: str = PARSER_VERSION
+    materializer_version: str = MATERIALIZER_VERSION
+    manifest_version: str = MANIFEST_VERSION
+    admission_registry_version: str = PRODUCTION_ADMISSION_VERSION
+    rhs_role_map_version: str = RHS_ROLE_MAP_VERSION
     grammar_steps: int = Field(default=0, ge=0)
-    grammar_limit_exceeded: bool = False
-    grammar_limit_name: str | None = None
-    grammar_limit_value: int | None = Field(default=None, ge=1)
     failure_code: str | None = None
     diagnostics: tuple[str, ...] = ()
     producer: str = CANDIDATE_PRODUCER
@@ -419,20 +424,25 @@ class NotationCandidate(BaseModel):
         # by NotationCandidateSet, which owns the source token records. Validate
         # unconsumed significant coverage there instead of treating whitespace
         # as missing grammar evidence here.
-        if self.partial_projection_limit_exceeded and (
-            self.partial_projection_limit_name is None
-            or self.partial_projection_limit_value is None
+        limit_event_keys = [
+            (item.stage, item.limit_name, item.scope_id, item.attempted_count)
+            for item in self.grammar_limit_events
+        ]
+        if len(limit_event_keys) != len(set(limit_event_keys)):
+            raise ValueError("grammar limit events must have unique stage-scoped identities")
+        if self.partial_projection_limit_exceeded != any(
+            item.stage == "public_projection" for item in self.grammar_limit_events
         ):
-            raise ValueError("partial AST projection limit must retain its exact disposition")
+            raise ValueError("public projection limit status must match its limit events")
         if not set(self.grammar_partial_token_ids).issubset(self.token_ids):
             raise ValueError("partial-root tokens must reference candidate tokens")
         if not set(self.grammar_forest_only_token_ids).issubset(self.token_ids):
             raise ValueError("forest-only tokens must reference candidate tokens")
-        if self.grammar_projection_outcome == "limited" and (
-            self.grammar_projection_limit_name is None
-            or self.grammar_projection_limit_value is None
+        if self.grammar_projection_outcome == "limited" and not any(
+            item.stage in {"materialization", "public_projection"}
+            for item in self.grammar_limit_events
         ):
-            raise ValueError("limited grammar projection must retain its exact limit")
+            raise ValueError("limited grammar projection must retain its ordered limit events")
         for node in self.parse_forest_nodes:
             child_ids = {
                 child_id
@@ -453,12 +463,10 @@ class NotationCandidate(BaseModel):
             self.pattern_labels or self.parse_alternatives or self.grammar_production_ids
         ):
             raise ValueError("non-terminal notation candidates require grammar production or parse evidence")
-        if self.grammar_limit_exceeded and (
-            self.outcome != "resource_limit_exceeded"
-            or self.grammar_limit_name is None
-            or self.grammar_limit_value is None
+        if self.outcome == "resource_limit_exceeded" and not any(
+            item.stage == "earley" for item in self.grammar_limit_events
         ):
-            raise ValueError("grammar limit exhaustion must carry its exact limit disposition")
+            raise ValueError("parser resource exhaustion must retain its Earley limit event")
         if self.outcome == "failed" and not self.failure_code:
             raise ValueError("failed notation candidates require a stable failure code")
         if self.failure_code is not None and self.outcome != "failed":
@@ -630,6 +638,14 @@ def _is_decimal_number(text: str) -> bool:
 def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
     if text.isspace():
         kinds: tuple[LexicalKind, ...] = ("whitespace",)
+    elif text and "'" not in text and all(
+        character in PRIME_MARK_MULTIPLICITIES for character in text
+    ):
+        multiplicity = sum(PRIME_MARK_MULTIPLICITIES[character] for character in text)
+        kinds = (
+            ("prime_candidate", "punctuation_candidate")
+            if multiplicity <= 4 else ("punctuation_candidate",)
+        )
     elif text in {"…", "..."}:
         kinds = ("ellipsis_candidate",)
     elif _is_decimal_number(text):
@@ -747,6 +763,7 @@ def _candidate_id(
     grammar_root_node_id: str | None = None,
     grammar_root_node_ids: tuple[str, ...] = (),
     grammar_partial_root_node_ids: tuple[str, ...] = (),
+    grammar_limit_events: tuple[GrammarLimitEvent, ...] = (),
 ) -> str:
     return _digest({
         "archive_id": spatial_map.archive_id,
@@ -761,6 +778,18 @@ def _candidate_id(
         "grammar_root_node_id": grammar_root_node_id,
         "grammar_root_node_ids": grammar_root_node_ids,
         "grammar_partial_root_node_ids": grammar_partial_root_node_ids,
+        "grammar_limit_events": [
+            {
+                "stage": item.stage,
+                "limit_name": item.limit_name,
+                "limit_value": item.limit_value,
+                "attempted_count": item.attempted_count,
+                "scope_id": item.scope_id,
+                "last_examined_key": item.last_examined_key,
+                "reason": item.reason,
+            }
+            for item in grammar_limit_events
+        ],
         "outcome": outcome,
         "unconsumed_token_ids": unconsumed_token_ids,
         "failure_code": failure_code,
@@ -768,152 +797,18 @@ def _candidate_id(
         "grammar_version": GRAMMAR_VERSION,
         "convention_profile_version": CONVENTION_PROFILE_VERSION,
         "parser_version": PARSER_VERSION,
+        "materializer_version": MATERIALIZER_VERSION,
+        "manifest_version": MANIFEST_VERSION,
+        "admission_registry_version": PRODUCTION_ADMISSION_VERSION,
+        "rhs_role_map_version": RHS_ROLE_MAP_VERSION,
         "rule_version": CANDIDATE_RULE_VERSION,
     })
 
 
 
-_EQUALITY_OPERATORS = frozenset({"=", "≡", "≈"})
-_BINARY_OPERATORS = frozenset({"+", "-", "−", "×", "*", "·", "÷", "/"})
-_RADICAL_OPERATORS = frozenset({"√"})
-_GRAMMAR_EQUATION = "sd05.equation.equality.v1"
-_GRAMMAR_ADDITIVE = "sd05.expression.additive.v1"
-_GRAMMAR_MULTIPLICATIVE = "sd05.expression.multiplicative.v1"
-_GRAMMAR_SCRIPT = "sd05.expression.script_attachment.v1"
-_GRAMMAR_JUXTAPOSITION = "sd05.expression.juxtaposition.v1"
-_GRAMMAR_RADICAL = "sd05.expression.radical.v1"
-_GRAMMAR_LEXICAL_OPERAND = "sd05.lexical.operand_candidate.v1"
-
-
 def _has_kind(token: NotationToken, *kinds: str) -> bool:
     available = {item.kind for item in token.alternatives}
     return bool(available.intersection(kinds))
-
-
-def _is_operand_token(token: NotationToken) -> bool:
-    return _has_kind(
-        token, "number_candidate", "identifier_candidate", "single_symbol_candidate"
-    )
-
-
-def _consume_atom_forward(
-    tokens: list[NotationToken], index: int
-) -> tuple[int, tuple[str, ...], tuple[str, ...]] | None:
-    if index >= len(tokens):
-        return None
-    token = tokens[index]
-    if token.text in _RADICAL_OPERATORS and index + 1 < len(tokens):
-        operand = tokens[index + 1]
-        if _is_operand_token(operand):
-            end = index + 2
-            evidence = [token.token_id, operand.token_id]
-            productions = [_GRAMMAR_RADICAL]
-            if (
-                end < len(tokens)
-                and _has_kind(tokens[end], "script_character_candidate")
-                and not _has_kind(operand, "unit_candidate")
-            ):
-                evidence.append(tokens[end].token_id)
-                productions.append(_GRAMMAR_SCRIPT)
-                end += 1
-            return end, tuple(evidence), tuple(productions)
-    if not _is_operand_token(token):
-        return None
-    end = index + 1
-    evidence = [token.token_id]
-    productions: list[str] = []
-    if (
-        end < len(tokens)
-        and _has_kind(tokens[end], "script_character_candidate")
-        and not _has_kind(token, "unit_candidate")
-    ):
-        evidence.append(tokens[end].token_id)
-        productions.append(_GRAMMAR_SCRIPT)
-        end += 1
-    return end, tuple(evidence), tuple(productions)
-
-
-def _consume_atom_backward(
-    tokens: list[NotationToken], end_index: int
-) -> tuple[int, tuple[str, ...], tuple[str, ...]] | None:
-    if end_index < 0:
-        return None
-    end = end_index
-    evidence: list[str] = []
-    productions: list[str] = []
-    if _has_kind(tokens[end], "script_character_candidate"):
-        if end == 0 or _has_kind(tokens[end - 1], "unit_candidate"):
-            return None
-        evidence.append(tokens[end].token_id)
-        productions.append(_GRAMMAR_SCRIPT)
-        end -= 1
-    if end < 0 or not _is_operand_token(tokens[end]):
-        return None
-    evidence.insert(0, tokens[end].token_id)
-    start = end
-    if start > 0 and tokens[start - 1].text in _RADICAL_OPERATORS:
-        start -= 1
-        evidence.insert(0, tokens[start].token_id)
-        productions.append(_GRAMMAR_RADICAL)
-    return start, tuple(evidence), tuple(productions)
-
-
-def _parse_expression_forward(
-    tokens: list[NotationToken], start: int
-) -> tuple[int, tuple[str, ...], tuple[str, ...], bool] | None:
-    atom = _consume_atom_forward(tokens, start)
-    if atom is None:
-        return None
-    end, evidence, productions = atom
-    evidence_ids = list(evidence)
-    production_ids = list(productions)
-    has_binary_operator = False
-    while end < len(tokens) and tokens[end].text in _BINARY_OPERATORS:
-        next_atom = _consume_atom_forward(tokens, end + 1)
-        if next_atom is None:
-            break
-        next_end, next_evidence, next_productions = next_atom
-        operator = tokens[end].text
-        evidence_ids.extend((tokens[end].token_id, *next_evidence))
-        production_ids.append(
-            _GRAMMAR_ADDITIVE
-            if operator in {"+", "-", "−"}
-            else _GRAMMAR_MULTIPLICATIVE
-        )
-        production_ids.extend(next_productions)
-        end = next_end
-        has_binary_operator = True
-    return end, tuple(evidence_ids), tuple(production_ids), has_binary_operator
-
-
-def _parse_expression_backward(
-    tokens: list[NotationToken], end_index: int
-) -> tuple[int, tuple[str, ...], tuple[str, ...], bool] | None:
-    atom = _consume_atom_backward(tokens, end_index)
-    if atom is None:
-        return None
-    start, evidence, productions = atom
-    evidence_ids = list(evidence)
-    production_ids = list(productions)
-    has_binary_operator = False
-    while start > 0 and tokens[start - 1].text in _BINARY_OPERATORS:
-        previous_atom = _consume_atom_backward(tokens, start - 2)
-        if previous_atom is None:
-            break
-        previous_start, previous_evidence, previous_productions = previous_atom
-        operator = tokens[start - 1].text
-        evidence_ids = [
-            *previous_evidence, tokens[start - 1].token_id, *evidence_ids
-        ]
-        production_ids.append(
-            _GRAMMAR_ADDITIVE
-            if operator in {"+", "-", "−"}
-            else _GRAMMAR_MULTIPLICATIVE
-        )
-        production_ids.extend(previous_productions)
-        start = previous_start
-        has_binary_operator = True
-    return start, tuple(evidence_ids), tuple(production_ids), has_binary_operator
 
 
 def _has_complete_grammar_coverage(
@@ -928,73 +823,6 @@ def _has_complete_grammar_coverage(
     return bool(grammar_production_ids) and (
         set(grammar_evidence_token_ids) == significant_token_ids
     )
-
-
-def _grammar_evidence(
-    line_tokens: list[NotationToken],
-) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Legacy flat matcher retained for compatibility tests; production uses SD-05 parser."""
-    significant = [item for item in line_tokens if not item.text.isspace()]
-    if not significant:
-        return (), ()
-    productions: set[str] = set()
-    evidence: set[str] = set()
-
-    # Adjacent source tokens can form an implicit-product candidate. Keep this
-    # deliberately narrow: a non-unit single-symbol operand followed immediately
-    # by a number. A later structural pass may distinguish inline juxtaposition
-    # from a raised/lowered attachment; this production does not assign that role.
-    significant_positions = [
-        (index, token)
-        for index, token in enumerate(line_tokens)
-        if not token.text.isspace()
-    ]
-    for (left_index, left), (right_index, right) in zip(
-        significant_positions, significant_positions[1:]
-    ):
-        if (
-            right_index == left_index + 1
-            and _has_kind(left, "single_symbol_candidate")
-            and not _has_kind(left, "unit_candidate")
-            and not _has_kind(right, "unit_candidate")
-            and _has_kind(right, "number_candidate")
-        ):
-            productions.add(_GRAMMAR_JUXTAPOSITION)
-            evidence.update((left.token_id, right.token_id))
-
-    for index, token in enumerate(significant):
-        if token.text not in _EQUALITY_OPERATORS:
-            continue
-        left = _parse_expression_backward(significant, index - 1)
-        right = _parse_expression_forward(significant, index + 1)
-        if left is None or right is None:
-            continue
-        left_start, left_ids, left_productions, _ = left
-        right_end, right_ids, right_productions, _ = right
-        if left_start >= index or right_end <= index + 1:
-            continue
-        productions.add(_GRAMMAR_EQUATION)
-        productions.update(left_productions)
-        productions.update(right_productions)
-        evidence.update(left_ids)
-        evidence.add(token.token_id)
-        evidence.update(right_ids)
-
-    for start in range(len(significant)):
-        parsed = _parse_expression_forward(significant, start)
-        if parsed is None:
-            continue
-        end, matched_ids, matched_productions, has_binary_operator = parsed
-        if end <= start + 1 and not matched_productions:
-            continue
-        if has_binary_operator or matched_productions:
-            productions.update(matched_productions)
-            evidence.update(matched_ids)
-
-    ordered_evidence = tuple(
-        item.token_id for item in line_tokens if item.token_id in evidence
-    )
-    return tuple(sorted(productions)), ordered_evidence
 
 
 def _collect_structural_prerequisites(
@@ -1215,6 +1043,39 @@ def build_notation_candidate_set(
 
         if not line_tokens:
             continue
+        has_math_context = (
+            owner_path[-1].element_type == "equation"
+            or any(
+                item.text in {"=", "≡", "≈", "+", "−", "-", "*", "×", "/", "^", "_"}
+                or any(
+                    alternative.kind in {
+                        "number_candidate", "script_character_candidate",
+                    }
+                    for alternative in item.alternatives
+                )
+                for item in line_tokens
+            )
+        )
+        if has_math_context:
+            line_tokens = [
+                item.model_copy(update={
+                    "alternatives": (
+                        *item.alternatives,
+                        NotationLexicalAlternative(
+                            kind="prime_candidate",
+                            rule_id="ascii_apostrophe_in_math_context",
+                        ),
+                    ),
+                })
+                if item.text == "'"
+                and not any(alternative.kind == "prime_candidate" for alternative in item.alternatives)
+                else item
+                for item in line_tokens
+            ]
+            token_ids_by_id = {item.token_id: index for index, item in enumerate(tokens)}
+            for item in line_tokens:
+                if item.token_id in token_ids_by_id:
+                    tokens[token_ids_by_id[item.token_id]] = item
         token_ids = tuple(item.token_id for item in line_tokens)
         observation_ids = tuple(
             source_id for item in line_tokens for source_id in item.source_observation_ids
@@ -1228,35 +1089,38 @@ def build_notation_candidate_set(
             for token in line_tokens for alternative in token.alternatives
         )
         grammar_failure_code: str | None = None
-        if len(line_tokens) > max_candidate_tokens:
-            grammar_result = GrammarResult(
+
+        def limited_grammar_result(limit_name: str, limit_value: int, attempted: int) -> GrammarResult:
+            return GrammarResult(
                 alternatives=(),
-                unconsumed_token_ids=tuple(
-                    item.token_id for item in line_tokens if not item.text.isspace()
-                ),
+                unconsumed_token_ids=tuple(item.token_id for item in line_tokens),
                 limit_exceeded=True,
                 steps=0,
-                limit_name="max_candidate_tokens",
-                limit_value=max_candidate_tokens,
+                admission_context="document_root",
+                limit_events=(GrammarLimitEvent(
+                    stage="earley",
+                    limit_name=limit_name,
+                    limit_value=limit_value,
+                    attempted_count=attempted,
+                    scope_id=hashlib.sha256(repr(line_key).encode()).hexdigest(),
+                    last_examined_key=tuple(item.token_id for item in line_tokens),
+                    reason="INPUT_TOKEN_LIMIT",
+                ),),
+            )
+
+        if len(line_tokens) > max_candidate_tokens:
+            grammar_result = limited_grammar_result(
+                "max_candidate_tokens", max_candidate_tokens, len(line_tokens)
             )
         elif len(tokens) > max_tokens:
-            grammar_result = GrammarResult(
-                alternatives=(),
-                unconsumed_token_ids=tuple(
-                    item.token_id for item in line_tokens if not item.text.isspace()
-                ),
-                limit_exceeded=True,
-                steps=0,
-                limit_name="max_total_tokens",
-                limit_value=max_tokens,
+            grammar_result = limited_grammar_result(
+                "max_total_tokens", max_tokens, len(tokens)
             )
         else:
             try:
                 grammar_result = parse_notation_tokens(
                     line_tokens,
-                    allow_physics_patterns=any(
-                        item.element_type == "equation" for item in owner_path
-                    ),
+                    admission_context="document_root",
                 )
             except Exception as error:
                 # Fail one owner-line candidate closed; unrelated page candidates
@@ -1269,6 +1133,7 @@ def build_notation_candidate_set(
                     ),
                     limit_exceeded=False,
                     steps=0,
+                    admission_context="document_root",
                 )
         parse_alternatives = tuple(
             parse_alternative_dict(item) for item in grammar_result.alternatives
@@ -1388,8 +1253,9 @@ def build_notation_candidate_set(
                 structural_attributes,
                 tuple(
                     parse_tree_signature(child)
-                    for child in node.get("children", [])
+                    for child in node.get("rhs_children", node.get("children", []))
                 ),
+                tuple(node.get("rhs_positions", [])),
             )
 
         complete_signatures_by_span: dict[
@@ -1445,32 +1311,15 @@ def build_notation_candidate_set(
         complete_grammar_coverage = _has_complete_grammar_coverage(
             line_tokens, grammar_production_ids, grammar_evidence_token_ids
         )
-        parser_limit_name = grammar_result.earley_limit_name or (
-            grammar_result.limit_name
-            if grammar_result.limit_name in {
-                "max_candidate_tokens", "max_total_tokens", "max_region_tokens",
-                "max_token_text_length", "max_lexical_alternatives", "max_steps",
-                "max_chart_states", "max_forest_nodes",
-                "max_alternatives_per_state", "max_alternatives_per_node",
-            } else None
-        )
-        projection_limit_name = (
-            grammar_result.limit_name
-            if grammar_result.limit_name in {
-                "max_parse_alternatives", "max_materialization_combinations",
-                "max_nesting_depth",
-            } else grammar_result.partial_projection_limit_name
-        )
-        projection_limit_value = (
-            grammar_result.limit_value
-            if grammar_result.limit_name in {
-                "max_parse_alternatives", "max_materialization_combinations",
-                "max_nesting_depth",
-            } else grammar_result.partial_projection_limit_value
+        grammar_limit_events = grammar_result.limit_events
+        parser_limited = any(item.stage == "earley" for item in grammar_limit_events)
+        projection_limited = any(
+            item.stage in {"materialization", "public_projection"}
+            for item in grammar_limit_events
         )
         if grammar_failure_code is not None:
             outcome = "failed"
-        elif parser_limit_name is not None:
+        elif parser_limited:
             outcome = "resource_limit_exceeded"
         elif ambiguous_parse:
             outcome = "ambiguous"
@@ -1513,6 +1362,7 @@ def build_notation_candidate_set(
                 complete_root_node_id,
                 root_node_ids,
                 partial_root_ids,
+                grammar_limit_events,
             ),
             page_number=spatial_map.page_number,
             owner_path=owner_path,
@@ -1540,34 +1390,24 @@ def build_notation_candidate_set(
             grammar_partial_token_ids=grammar_partial_token_ids,
             grammar_forest_only_token_ids=grammar_forest_only_token_ids,
             grammar_projection_outcome=(
-                "unavailable" if parser_limit_name is not None
-                else "limited" if projection_limit_name is not None
+                "unavailable" if parser_limited
+                else "limited" if projection_limited
                 else "complete"
             ),
-            grammar_projection_limit_name=projection_limit_name,
-            grammar_projection_limit_value=projection_limit_value,
             partial_projection_limit_exceeded=grammar_result.partial_projection_limit_exceeded,
-            partial_projection_limit_name=grammar_result.partial_projection_limit_name,
-            partial_projection_limit_value=grammar_result.partial_projection_limit_value,
+            grammar_limit_events=grammar_limit_events,
             family_labels=family_labels,
             structural_prerequisites=structural_prerequisites,
             grammar_steps=grammar_result.steps,
-            grammar_limit_exceeded=parser_limit_name is not None,
-            grammar_limit_name=parser_limit_name,
-            grammar_limit_value=(
-                grammar_result.earley_limit_value
-                if grammar_result.earley_limit_name is not None
-                else grammar_result.limit_value
-            ),
             failure_code=grammar_failure_code,
             diagnostics=(
                 (
                     f"notation grammar failed closed: {grammar_failure_code}",
                 ) if grammar_failure_code is not None else (
                     "bounded compositional grammar reached an explicit resource limit",
-                ) if parser_limit_name is not None else (
+                ) if parser_limited else (
                     "packed grammar root retained; bounded AST projection is limited",
-                ) if projection_limit_name is not None else (
+                ) if projection_limited else (
                     "multiple supported parses overlap; no alternative selected",
                 ) if ambiguous_parse else (
                     "isolated lexical operand retained for later structural combination; not promoted to a complete expression",

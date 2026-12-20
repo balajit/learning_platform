@@ -45,7 +45,6 @@ from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapper
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import CapturedTextSpan
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
     NotationToken,
-    _grammar_evidence,
     _has_complete_grammar_coverage,
     _lexical_alternatives,
     build_notation_candidate_set,
@@ -65,6 +64,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     build_page_spatial_map,
     correlate_glyph_observations,
 )
+from learning_platform.pipeline.v1.specialists.notation_grammar import parse_notation_tokens
 from learning_platform.pipeline.v1.specialists.notation_policy import (
     build_notation_policy_context,
     default_notation_policy_manifest,
@@ -1107,7 +1107,13 @@ def test_notation_total_token_limit_preserves_inventory_and_terminal_outcomes(
     assert len(candidate_set.tokens) > 1
     assert candidate_set.candidates
     assert all(item.outcome == "resource_limit_exceeded" for item in candidate_set.candidates)
-    assert all(item.grammar_limit_name == "max_total_tokens" for item in candidate_set.candidates)
+    assert all(
+        any(
+            event.stage == "earley" and event.limit_name == "max_total_tokens"
+            for event in item.grammar_limit_events
+        )
+        for item in candidate_set.candidates
+    )
     assert len(candidate_set.terminal_dispositions) == len(candidate_set.candidates)
     token_observations = {
         source_id for token in candidate_set.tokens for source_id in token.source_observation_ids
@@ -1181,29 +1187,70 @@ def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
     )
     base = build_notation_candidate_set(spatial_map, graph).tokens[0]
 
-    def make_tokens(parts: tuple[str, ...]) -> list[NotationToken]:
-        return [
-            base.model_copy(update={
-                "token_id": f"{index + 1:064x}",
+    def make_tokens(parts: tuple[str, ...], *, spaced: bool = False) -> list[NotationToken]:
+        tokens: list[NotationToken] = []
+        for index, part in enumerate(parts):
+            address_id = f"grammar-test-address-{len(tokens)}"
+            token_identity = len(tokens) + 1
+            source_position = index * (2 if spaced else 1)
+            tokens.append(base.model_copy(update={
+                "token_id": f"{token_identity:064x}",
+                "source_address_ids": (address_id,),
+                "source_observation_ids": (f"{token_identity + 100:064x}",),
+                "source_order_start": (0, 0, source_position),
+                "source_order_end": (0, 0, source_position),
+                "source_range_address_id": address_id,
+                "source_range_start": 0,
+                "source_range_end": max(1, len(part)),
                 "text": part,
                 "alternatives": _lexical_alternatives(part),
-            })
-            for index, part in enumerate(parts)
-        ]
+                "script_position_evidence_ids": (),
+                "script_position_measurement_status": "unavailable",
+                "correspondence_ids": (),
+            }))
+            if spaced and index + 1 < len(parts):
+                whitespace_index = index * 2 + 1
+                whitespace_identity = len(tokens) + 1
+                whitespace_address = f"grammar-test-address-{len(tokens)}"
+                tokens.append(base.model_copy(update={
+                    "token_id": f"{whitespace_identity:064x}",
+                    "source_address_ids": (whitespace_address,),
+                    "source_observation_ids": (f"{whitespace_identity + 100:064x}",),
+                    "source_order_start": (0, 0, whitespace_index),
+                    "source_order_end": (0, 0, whitespace_index),
+                    "source_range_address_id": whitespace_address,
+                    "source_range_start": 0,
+                    "source_range_end": 1,
+                    "text": " ",
+                    "alternatives": _lexical_alternatives(" "),
+                    "script_position_evidence_ids": (),
+                    "script_position_measurement_status": "unavailable",
+                    "correspondence_ids": (),
+                }))
+        return tokens
+
+    def parsed(parts: tuple[str, ...], *, spaced: bool = False):
+        tokens = make_tokens(parts, spaced=spaced)
+        result = parse_notation_tokens(tokens, admission_context="document_root")
+        production_ids = tuple(sorted({
+            production_id for alternative in result.alternatives
+            for production_id in alternative.production_ids
+        }))
+        return tokens, result, production_ids
 
     cases = (
         (("x", "=", "5"), "sd05.equation.equality.v1"),
         (("F", "=", "ma"), "sd05.equation.equality.v1"),
-        (("a", "+", "b"), "sd05.expression.additive.v1"),
-        (("3", "/", "4"), "sd05.expression.multiplicative.v1"),
-        (("x", "²"), "sd05.expression.script_attachment.v1"),
+        (("a", "+", "b"), "sd05.expression.additive.binary.v1"),
+        (("3", "/", "4"), "sd05.expression.multiplicative.division.right.v1"),
+        (("x", "²"), "sd05.expression.script_attachment.postfix_list.v1"),
         (("√", "x"), "sd05.expression.radical.v1"),
         (("y", "23"), "sd05.expression.juxtaposition.v1"),
     )
     for parts, expected_production in cases:
-        production_ids, evidence_ids = _grammar_evidence(make_tokens(parts))
+        _tokens, result, production_ids = parsed(parts)
         assert expected_production in production_ids
-        assert len(evidence_ids) == len(parts)
+        assert result.alternatives
 
     # The versioned V1 unit vocabulary marks m/kg as unit alternatives. They
     # must not be promoted to generic variable juxtaposition or script
@@ -1212,37 +1259,38 @@ def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
         item.kind for item in _lexical_alternatives("m")
     }
     for unit_expression in (("m", "2"), ("m", "²"), ("kg", "2")):
-        production_ids, _evidence_ids = _grammar_evidence(
-            make_tokens(unit_expression)
-        )
+        _tokens, _result, production_ids = parsed(unit_expression)
         assert "sd05.expression.juxtaposition.v1" not in production_ids
-        assert "sd05.expression.script_attachment.v1" not in production_ids
+        assert not any("script_attachment" in item for item in production_ids)
 
-    prose_with_equation = make_tokens(
-        ("The", "formula", "is", "x", "=", "y", "+", "2")
+    prose_with_equation, prose_result, prose_productions = parsed(
+        ("The", "formula", "is", "x", "=", "y", "+", "2"),
+        spaced=True,
     )
-    production_ids, evidence_ids = _grammar_evidence(prose_with_equation)
-    assert "sd05.equation.equality.v1" in production_ids
-    assert evidence_ids == tuple(
-        item.token_id for item in prose_with_equation[3:]
-    )
+    assert "sd05.equation.equality.v1" in prose_productions
+    evidence_ids = tuple(dict.fromkeys(
+        token_id for alternative in prose_result.alternatives
+        if "sd05.equation.equality.v1" in alternative.production_ids
+        for token_id in alternative.token_ids
+    ))
+    assert {item.text for item in prose_with_equation if item.token_id in evidence_ids} == {
+        "x", "=", "y", "+", "2",
+    }
     assert not _has_complete_grammar_coverage(
-        prose_with_equation, production_ids, evidence_ids
+        prose_with_equation, prose_productions, evidence_ids
     )
-    complete_equation = make_tokens(("x", "=", "y", "+", "2"))
-    complete_productions, complete_evidence = _grammar_evidence(complete_equation)
+    complete_equation, complete_result, complete_productions = parsed(
+        ("x", "=", "y", "+", "2")
+    )
     assert _has_complete_grammar_coverage(
-        complete_equation, complete_productions, complete_evidence
+        complete_equation, complete_productions, complete_result.complete_root_token_ids
     )
 
     for incomplete in (
         ("x", "="), ("=", "5"), ("a", "+"), ("y", " ", "23")
     ):
-        production_ids, evidence_ids = _grammar_evidence(
-            make_tokens(incomplete)
-        )
-        assert production_ids == ()
-        assert evidence_ids == ()
+        _tokens, result, _production_ids = parsed(incomplete)
+        assert not result.complete_root_token_ids
 
 
 def test_notation_candidates_reject_cross_page_relationship_graphs(

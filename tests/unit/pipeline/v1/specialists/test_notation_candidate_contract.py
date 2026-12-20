@@ -51,8 +51,16 @@ def _candidate(**overrides: object) -> NotationCandidate:
         "grammar_root_node_id": "root",
         "grammar_root_node_ids": ("root",),
         "grammar_projection_outcome": "limited",
-        "grammar_projection_limit_name": "max_parse_alternatives",
-        "grammar_projection_limit_value": 64,
+        "partial_projection_limit_exceeded": True,
+        "grammar_limit_events": ({
+            "stage": "public_projection",
+            "limit_name": "max_parse_alternatives",
+            "limit_value": 64,
+            "attempted_count": 65,
+            "scope_id": "root",
+            "last_examined_key": ("root", "token"),
+            "reason": "PUBLIC_ALTERNATIVE_LIMIT",
+        },),
         "family_labels": ("algebra",),
     }
     values.update(overrides)
@@ -83,7 +91,10 @@ def test_partial_root_is_not_promoted_to_complete_grammar_evidence() -> None:
         grammar_root_node_ids=("root",),
         grammar_partial_root_node_ids=("root",),
         grammar_partial_token_ids=("token",),
+        parse_alternatives=({"root_node_id": "root", "token_ids": ["token"]},),
         grammar_projection_outcome="complete",
+        partial_projection_limit_exceeded=False,
+        grammar_limit_events=(),
     )
 
     assert candidate.grammar_root_node_id is None
@@ -201,4 +212,3 @@ def test_candidate_set_round_trip_preserves_immutable_source_addressed_forest() 
     }
     with pytest.raises(ValidationError):
         restored_terminal.attributes = ()
-

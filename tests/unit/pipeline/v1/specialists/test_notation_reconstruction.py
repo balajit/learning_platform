@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pymupdf
+import pytest
 
 from learning_platform.models.v1.document import ElementType, EquationPayload
 from learning_platform.models.v1.notation import (
@@ -25,6 +26,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 )
 from learning_platform.pipeline.v1.specialists.notation_resolver import (
     NotationResolutionResult,
+    _rhs_positions_for_exact_roles,
 )
 from learning_platform.pipeline.v1.specialists.page_layout import build_page_layout_map
 from tests.unit.pipeline.v1.specialists.test_notation_relationships import (
@@ -264,38 +266,24 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         }
         for request in result.geometry_seeded_parse_requests
     )
-    # Geometry-seeded SPPF roots are retained in the typed artifact, not only
-    # in the transient reconstruction result.
+    # Unqualified geometry cannot manufacture a grammar production or parent
+    # RHS request. The source and neutral geometry evidence remain available.
     geometry_roots = [
         root
         for artifact in result.artifacts
         for root in artifact.geometry_parse_roots
     ]
-    assert geometry_roots
-    requests_by_id = {
-        request.request_id: request
-        for request in result.geometry_seeded_parse_requests
-    }
-    assert all(root.request_id in requests_by_id for root in geometry_roots)
-    graph_root_ids = {
-        root_id
-        for artifact in result.artifacts
-        if artifact.joint_graph is not None
-        for node in artifact.joint_graph.nodes
-        if node.kind == "grammar_root"
-        for root_id in node.grammar_root_node_ids
-    }
-    assert all(root.grammar_root_node_id in graph_root_ids for root in geometry_roots)
+    assert geometry_roots == []
+    script_component_requests = [
+        request for request in result.geometry_seeded_parse_requests
+        if request.geometry_kind == "script_attachment_candidate"
+        and request.component_role in {"base", "script"}
+    ]
+    assert script_component_requests
     assert all(
-        root.parser_forest_root_id not in graph_root_ids
-        for root in geometry_roots
-        if root.parser_forest_root_id is not None
-    )
-    assert all(
-        set(root.source_token_ids).issubset(
-            set(requests_by_id[root.request_id].token_ids)
-        )
-        for root in geometry_roots
+        request.outcome == "unavailable"
+        and request.reason == "exact accepted grammar-root parent and RHS role are unavailable"
+        for request in script_component_requests
     )
     assert all(
         request.component_role in {
@@ -404,7 +392,7 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
     )
     assert with_subrange_request.interpretations == without_request.interpretations
 
-def test_geometry_first_fraction_bar_seeds_operand_parses_and_typed_roots(
+def test_geometry_first_fraction_bar_cannot_authorize_unparented_operand_parses(
     tmp_path: Path,
 ) -> None:
     source = tmp_path / "geometry-seeded-fraction.pdf"
@@ -443,9 +431,9 @@ def test_geometry_first_fraction_bar_seeds_operand_parses_and_typed_roots(
         spatial_map, graph, candidate_set, empty_resolution
     )
 
-    # The operands are independent lexical candidates; the geometry bar itself
-    # seeds their bounded parser intervals without requiring a complete fraction
-    # parse or an accepted fraction structure.
+    # A geometry-only fraction has no exact grammar production/RHS parent. Its
+    # source-backed geometry remains visible, but it cannot self-authorize
+    # numerator or denominator grammar parses.
     fraction_requests = [
         item for item in result.geometry_seeded_parse_requests
         if item.geometry_kind == "fraction_bar_candidate"
@@ -453,7 +441,11 @@ def test_geometry_first_fraction_bar_seeds_operand_parses_and_typed_roots(
     assert {item.component_role for item in fraction_requests} == {
         "numerator", "denominator",
     }
-    assert all(item.outcome == "parsed" for item in fraction_requests)
+    assert all(item.outcome == "unavailable" for item in fraction_requests)
+    assert all(
+        item.reason == "exact accepted grammar-root parent and RHS role are unavailable"
+        for item in fraction_requests
+    )
     assert all(
         item.geometry_candidate_id
         and any(
@@ -474,34 +466,359 @@ def test_geometry_first_fraction_bar_seeds_operand_parses_and_typed_roots(
         for root in artifact.geometry_parse_roots
         if root.geometry_kind == "fraction_bar_candidate"
     ]
-    assert roots
-    assert {root.component_role for root in roots} == {
-        "numerator", "denominator",
+    assert roots == []
+
+
+def test_unicode_script_grammar_root_projects_through_g08_and_authorizes_rhs_parses(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "unicode-script-root.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=240, height=160)
+    page.insert_text((32, 64), "x²", fontsize=18)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    graph, candidate_set, resolution, result = _reconstruct(spatial_map, document)
+
+    grammar_script_roots = [
+        item for item in resolution.structure_hypotheses
+        if item.origin_kind == "grammar_root"
+        and item.root_production_id == "sd05.expression.script_attachment.postfix_list.v1"
+    ]
+    assert grammar_script_roots
+    ownership_by_id = {
+        item.hypothesis_id: item for item in resolution.ownership_validations
     }
     assert all(
-        len(root.grammar_root_node_id) == 64
-        and root.parser_forest_root_id
-        and root.grammar_root_node_id != root.parser_forest_root_id
-        for root in roots
+        ownership_by_id[item.hypothesis_id].disposition == "valid"
+        for item in grammar_script_roots
+    )
+
+    component_requests = [
+        item for item in result.geometry_seeded_parse_requests
+        if item.component_role in {"base", "script"}
+        and item.parent_production_id == "sd05.expression.script_attachment.postfix_list.v1"
+    ]
+    assert {item.component_role for item in component_requests} == {"base", "script"}
+    assert all(item.outcome == "parsed" for item in component_requests)
+    assert all(
+        item.admission_context == "geometry_component"
+        and item.parent_hypothesis_id
+        and item.parent_rhs_index == (0 if item.component_role == "base" else 1)
+        for item in component_requests
     )
     assert all(
-        root.request_id in {item.request_id for item in fraction_requests}
-        for root in roots
+        alternative.get("admission_context") == "geometry_component"
+        and alternative.get("parent_hypothesis_id") == item.parent_hypothesis_id
+        and alternative.get("parent_rhs_index") == item.parent_rhs_index
+        for item in component_requests
+        for alternative in item.parse_alternatives
     )
-    graph_root_ids = {
-        root_id
+    assert candidate_set.candidates
+
+
+@pytest.mark.parametrize(
+    ("case_name", "source_text", "root_production_id", "prime_multiplicities"),
+    (
+        ("single", "A′", "notation.prime.postfix.v1", (1,)),
+        ("double_glyph", "A″", "notation.prime.postfix.v1", (2,)),
+        ("triple_glyph", "A‴", "notation.prime.postfix.v1", (3,)),
+        ("repeated_tokens", "A′′", "notation.prime.postfix.v1", (1, 1)),
+        (
+            "repeated_codepoints_one_token", "A′′",
+            "notation.prime.postfix.v1", (2,),
+        ),
+        (
+            "power_after_prime", "A′²",
+            "notation.expression.script_attachment.after_prime.v1", (1,),
+        ),
+        ("subscript_before_prime", "Aᵢ′", "notation.prime.postfix.v1", (1,)),
+        (
+            "subscript_after_prime", "A′_i",
+            "notation.expression.script_attachment.after_prime.v1", (1,),
+        ),
+        (
+            "prime_function", "f′(x)",
+            "notation.function.application.prime.v1", (1,),
+        ),
+    ),
+)
+def test_prime_candidates_keep_source_ownership_through_reconstruction(
+    tmp_path: Path,
+    case_name: str,
+    source_text: str,
+    root_production_id: str,
+    prime_multiplicities: tuple[int, ...],
+) -> None:
+    source = tmp_path / f"prime-notation-{case_name}.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=240, height=160)
+    if case_name == "repeated_tokens":
+        page.insert_text((32, 64), "A", fontname="korea", fontsize=18)
+        page.insert_text((46, 64), "′", fontname="korea", fontsize=18)
+        page.insert_text((53, 64), "′", fontname="china-s", fontsize=18)
+    else:
+        page.insert_text((32, 64), source_text, fontname="korea", fontsize=18)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    graph, candidate_set, resolution, result = _reconstruct(spatial_map, document)
+
+    prime_tokens = [
+        item for item in candidate_set.tokens
+        if any(alternative.kind == "prime_candidate" for alternative in item.alternatives)
+    ]
+    assert prime_tokens, [
+        (item.text, tuple(alternative.kind for alternative in item.alternatives))
+        for item in candidate_set.tokens
+    ]
+    if case_name == "repeated_codepoints_one_token":
+        assert len(prime_tokens) == 1
+        assert len(prime_tokens[0].source_observation_ids) == 2
+    if case_name == "repeated_tokens":
+        assert len(prime_tokens) == 2
+    prime_token_ids = {item.token_id for item in prime_tokens}
+    prime_observation_ids = {
+        observation_id for item in prime_tokens
+        for observation_id in item.source_observation_ids
+    }
+    assert prime_observation_ids
+    prime_candidates = [
+        item for item in candidate_set.candidates
+        if "notation.prime.postfix.v1" in item.grammar_production_ids
+    ]
+    assert prime_candidates
+
+    target_candidates = [
+        item for item in candidate_set.candidates
+        if root_production_id in item.grammar_production_ids
+    ]
+    assert target_candidates
+
+    prime_roots = [
+        item for item in resolution.structure_hypotheses
+        if item.origin_kind == "grammar_root"
+        and item.root_production_id == "notation.prime.postfix.v1"
+    ]
+    assert prime_roots
+    ownership_by_id = {
+        item.hypothesis_id: item for item in resolution.ownership_validations
+    }
+    assert all(
+        ownership_by_id[item.hypothesis_id].disposition == "valid"
+        for item in prime_roots
+    ), [
+        [
+            (violation.code, violation.component_role, violation.reference_id)
+            for violation in ownership_by_id[item.hypothesis_id].violations
+        ]
+        for item in prime_roots
+        if ownership_by_id[item.hypothesis_id].disposition != "valid"
+    ]
+    target_roots = [
+        item for item in resolution.structure_hypotheses
+        if item.origin_kind == "grammar_root"
+        and item.root_production_id == root_production_id
+    ]
+    assert target_roots
+    assert all(
+        ownership_by_id[item.hypothesis_id].disposition == "valid"
+        for item in target_roots
+    )
+    assert any(
+        set(item.recursive_source_token_ids)
+        == {token.token_id for token in candidate_set.tokens}
+        for item in target_roots
+    )
+    assert all(
+        len(item.recursive_source_token_ids)
+        == len(set(item.recursive_source_token_ids))
+        for item in target_roots
+    )
+    observed_multiplicity_by_observation: dict[tuple[str, str], int] = {}
+    observations_by_id = {item.observation_id: item for item in spatial_map.observations}
+    for root in prime_roots:
+        for marker in root.marker_role_references:
+            if marker.role != "prime_marker" or marker.source_token_id is None:
+                continue
+            observation = observations_by_id[marker.source_observation_id]
+            assert observation.text is not None
+            assert marker.source_text_codepoint_range == (0, len(observation.text))
+            assert marker.prime_multiplicity is not None
+            marker_key = (marker.source_token_id, marker.source_observation_id)
+            prior_multiplicity = observed_multiplicity_by_observation.setdefault(
+                marker_key, marker.prime_multiplicity
+            )
+            assert prior_multiplicity == marker.prime_multiplicity
+    observed_multiplicities = {
+        token_id: sum(
+            multiplicity
+            for (marker_token_id, _observation_id), multiplicity
+            in observed_multiplicity_by_observation.items()
+            if marker_token_id == token_id
+        )
+        for token_id in prime_token_ids
+        if any(
+            marker_token_id == token_id
+            for marker_token_id, _observation_id in observed_multiplicity_by_observation
+        )
+    }
+    assert sorted(observed_multiplicities.values()) == sorted(prime_multiplicities)
+    for root in prime_roots:
+        markers = [
+            item for item in root.marker_role_references
+            if item.role == "prime_marker"
+        ]
+        assert markers
+        assert all(
+            item.consuming
+            and item.source_token_id in prime_token_ids
+            and item.source_observation_id in prime_observation_ids
+            for item in markers
+        )
+        assert len({item.source_token_id for item in markers}) == 1
+        assert [item.source_observation_id for item in markers] == sorted(
+            (item.source_observation_id for item in markers),
+            key=lambda observation_id: observations_by_id[observation_id].source_order,
+        )
+        assert "derivative" not in " ".join(root.grammar_production_ids)
+    if case_name == "repeated_codepoints_one_token":
+        token_root = next(
+            root for root in prime_roots
+            if {item.source_token_id for item in root.marker_role_references}
+            == prime_token_ids
+        )
+        assert len(token_root.marker_role_references) == 2
+        assert len({item.source_token_id for item in token_root.marker_role_references}) == 1
+        assert {
+            item.prime_multiplicity for item in token_root.marker_role_references
+        } == {1}
+
+    assert result.archive_id == archive.archive_id
+    assert result.relationship_graph_id == graph.graph_id
+    assert result.candidate_set_id == candidate_set.candidate_set_id
+    assert result.resolution_id == resolution.resolution_id
+    assert any(
+        "notation.prime.postfix.v1" in interpretation.grammar_production_ids
         for artifact in result.artifacts
-        if artifact.joint_graph is not None
-        for node in artifact.joint_graph.nodes
-        if node.kind == "grammar_root"
-        for root_id in node.grammar_root_node_ids
-    }
-    assert all(root.grammar_root_node_id in graph_root_ids for root in roots)
-    assert all(
-        root.parser_forest_root_id not in graph_root_ids
-        for root in roots
-        if root.parser_forest_root_id is not None
+        for interpretation in artifact.interpretations
     )
+    assert all(
+        "derivative" not in production_id
+        for artifact in result.artifacts
+        for interpretation in artifact.interpretations
+        for production_id in interpretation.grammar_production_ids
+    )
+
+
+def test_prime_root_projection_rejects_unregistered_ids_and_role_maps() -> None:
+    prime_roles = (
+        ("child", "prime_base", "role_only_projection", "prime_base"),
+        ("marker", "prime_marker", None, None),
+    )
+    script_roles = (
+        ("child", "script_base", "child_hypothesis", "script_base"),
+        ("child", "script_operand_list", "child_hypothesis", "script_operand_list"),
+    )
+    function_roles = (
+        ("child", "function_name", "child_hypothesis", "function_name"),
+        ("marker", "delimiter_open", None, None),
+        ("child", "function_argument_list", "child_hypothesis", "function_argument_list"),
+        ("marker", "delimiter_close", None, None),
+    )
+
+    assert _rhs_positions_for_exact_roles(
+        "notation.prime.postfix.v1", prime_roles
+    ) == {"prime_base": 0, "prime_marker": 1}
+    assert _rhs_positions_for_exact_roles(
+        "notation.expression.script_attachment.after_prime.v1", script_roles
+    ) == {"script_base": 0, "script_operand_list": 1}
+    assert _rhs_positions_for_exact_roles(
+        "notation.function.application.prime.v1", function_roles
+    ) == {
+        "function_name": 0,
+        "delimiter_open": 1,
+        "function_argument_list": 2,
+        "delimiter_close": 3,
+    }
+    assert _rhs_positions_for_exact_roles(
+        "notation.prime.postfix.unapproved.v1", prime_roles
+    ) is None
+    assert _rhs_positions_for_exact_roles(
+        "notation.prime.postfix.v1",
+        (
+            ("child", "script_base", "role_only_projection", "prime_base"),
+            ("marker", "prime_marker", None, None),
+        ),
+    ) is None
+    assert _rhs_positions_for_exact_roles(
+        "notation.prime.postfix.v1",
+        (
+            ("child", "prime_base", "child_hypothesis", "prime_base"),
+            ("marker", "prime_marker", None, None),
+        ),
+    ) is None
+
+
+@pytest.mark.parametrize(
+    ("case_name", "source_text", "expect_prime"),
+    (
+        ("equation_context", "f' = x", True),
+        ("quoted_prose", "The letter 'A' is quoted.", False),
+    ),
+)
+def test_ascii_apostrophe_promotion_requires_mathematical_context(
+    tmp_path: Path,
+    case_name: str,
+    source_text: str,
+    expect_prime: bool,
+) -> None:
+    source = tmp_path / f"apostrophe-context-{case_name}.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=320, height=160)
+    page.insert_text((32, 64), source_text, fontname="korea", fontsize=18)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    graph, candidate_set, resolution, result = _reconstruct(spatial_map, document)
+    apostrophe_tokens = [
+        item for item in candidate_set.tokens if item.text == "'"
+    ]
+    assert apostrophe_tokens
+    prime_tokens = [
+        item for item in apostrophe_tokens
+        if any(alt.kind == "prime_candidate" for alt in item.alternatives)
+    ]
+    prime_candidates = [
+        item for item in candidate_set.candidates
+        if "notation.prime.postfix.v1" in item.grammar_production_ids
+    ]
+    prime_roots = [
+        item for item in resolution.structure_hypotheses
+        if item.root_production_id == "notation.prime.postfix.v1"
+    ]
+    assert bool(prime_tokens) is expect_prime
+    assert bool(prime_candidates) is expect_prime
+    assert bool(prime_roots) is expect_prime
+    if expect_prime:
+        assert result.archive_id == archive.archive_id
+        assert any(
+            "notation.prime.postfix.v1" in interpretation.grammar_production_ids
+            for artifact in result.artifacts
+            for interpretation in artifact.interpretations
+        )
+        assert all(
+            "derivative" not in production_id
+            for root in prime_roots
+            for production_id in root.grammar_production_ids
+        )
 
 
 def test_joint_graph_projects_fraction_direct_ownership_and_marker_roles(

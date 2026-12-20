@@ -1,25 +1,40 @@
 from __future__ import annotations
 
-import pytest
-from lark import Lark
 from types import SimpleNamespace
 
-from learning_platform.pipeline.v1.specialists.notation_grammar import (
-    BoundedEarleyParser,
-    GrammarToken,
+import pytest
+from lark import Lark
+
+from learning_platform.pipeline.v1.specialists.notation_earley import (
     SD05_GRAMMAR_PRODUCTIONS,
+    BoundedEarleyParser,
+    EarleyParseResult,
+    GrammarProduction,
+    PackedAlternative,
+    PackedForestNode,
+    TokenLatticeEdge,
+)
+from learning_platform.pipeline.v1.specialists.notation_grammar import (
     GrammarToken,
     build_sd05_token_lattice,
     materialize_sd05_earley_result,
-    parse_notation_tokens,
-    parse_notation_tokens_earley,
 )
-from learning_platform.pipeline.v1.specialists.notation_earley import (
-    BoundedEarleyParser,
-    GrammarProduction,
-    SD05_GRAMMAR_PRODUCTIONS,
-    TokenLatticeEdge,
+from learning_platform.pipeline.v1.specialists.notation_grammar import (
+    parse_notation_tokens as _parse_notation_tokens,
 )
+from learning_platform.pipeline.v1.specialists.notation_grammar import (
+    parse_notation_tokens_earley as _parse_notation_tokens_earley,
+)
+
+
+def parse_notation_tokens(source_tokens, **kwargs):
+    kwargs.setdefault("admission_context", "document_root")
+    return _parse_notation_tokens(source_tokens, **kwargs)
+
+
+def parse_notation_tokens_earley(tokens, **kwargs):
+    kwargs.setdefault("admission_context", "document_root")
+    return _parse_notation_tokens_earley(tokens, **kwargs)
 
 
 def _parser(*productions: tuple[str, str, tuple[str, ...]], **limits: int) -> BoundedEarleyParser:
@@ -371,6 +386,7 @@ def test_sd05_grammar_retains_function_name_identifier_ambiguity() -> None:
     } == {
         "sd05.function.application.v1",
         "sd05.function.application.ambiguous.v1",
+        "notation.function.application.prime.v1",
     }
 
 
@@ -528,7 +544,7 @@ def test_sd05_adapter_parses_relation_with_compositional_arithmetic() -> None:
     assert result.root_node_id == "symbol:Content:0:5"
     assert "symbol:Content:0:5" in result.root_node_ids
     assert any(
-        alternative.production_id == "sd05.relation.binary.v1"
+        alternative.production_id == "sd05.equation.equality.v1"
         for node in result.forest_nodes
         for alternative in node.alternatives
     )
@@ -580,13 +596,15 @@ def test_sd05_materializer_emits_grammar_result_and_packed_forest() -> None:
         GrammarToken("two", "2", ("number_candidate",), source_order=(4,), gap_before=True),
     )
     earley = parse_notation_tokens_earley(tokens)
-    result = materialize_sd05_earley_result(earley, tokens)
+    result = materialize_sd05_earley_result(
+        earley, tokens, admission_context="document_root"
+    )
 
     assert not result.limit_exceeded
     assert result.unconsumed_token_ids == ()
     assert result.alternatives
     assert any(
-        "sd05.relation.binary.v1" in item.production_ids
+        "sd05.equation.equality.v1" in item.production_ids
         and "sd05.expression.additive.binary.v1" in item.production_ids
         for item in result.alternatives
     )
@@ -604,6 +622,7 @@ def test_sd05_materializer_preserves_ambiguous_function_application_trees() -> N
     result = materialize_sd05_earley_result(
         parse_notation_tokens_earley(tokens),
         tokens,
+        admission_context="document_root",
     )
 
     applications = [
@@ -617,12 +636,19 @@ def test_sd05_materializer_preserves_ambiguous_function_application_trees() -> N
 
 def test_sd05_materializer_filters_unstructured_identifier_asts_but_keeps_partial_roots() -> None:
     tokens = (
-        GrammarToken("word-a", "alpha", ("identifier_candidate",), source_order=(0,)),
-        GrammarToken("word-b", "beta", ("identifier_candidate",), source_order=(1,), gap_before=True),
+        GrammarToken(
+            "word-a", "alpha", ("identifier_candidate",), source_order=(0,),
+            source_observation_ids=("a" * 64,),
+        ),
+        GrammarToken(
+            "word-b", "beta", ("identifier_candidate",), source_order=(1,),
+            gap_before=True, source_observation_ids=("b" * 64,),
+        ),
     )
     result = materialize_sd05_earley_result(
         parse_notation_tokens_earley(tokens),
         tokens,
+        admission_context="document_root",
     )
 
     assert result.alternatives == ()
@@ -630,6 +656,144 @@ def test_sd05_materializer_filters_unstructured_identifier_asts_but_keeps_partia
     assert len(result.partial_root_node_ids) == 2
     assert set(result.partial_root_token_ids) == {"word-a", "word-b"}
     assert result.forest_only_token_ids == ()
+
+
+def test_missing_sppf_child_is_explicit_incomplete_source_coverage() -> None:
+    token = GrammarToken(
+        "a" * 64, "3", ("number_candidate",), source_order=(0,),
+        source_observation_ids=("b" * 64,),
+    )
+    root = PackedForestNode(
+        node_id="root",
+        symbol="Content",
+        start=0,
+        end=1,
+        token_ids=(token.token_id,),
+        alternatives=(PackedAlternative(
+            "sd05.content.expression.v1", ("missing-expression",),
+        ),),
+    )
+    earley = EarleyParseResult(
+        root_node_id="root",
+        root_node_ids=("root",),
+        forest_nodes=(root,),
+        steps=0,
+        admission_context="document_root",
+    )
+
+    result = materialize_sd05_earley_result(
+        earley, (token,), admission_context="document_root"
+    )
+
+    assert result.alternatives == ()
+    assert result.root_node_id is None
+    assert result.partial_root_node_ids == ("root",)
+    assert result.materialization_diagnostics.invalid_forest_references > 0
+    assert "root" in result.materialization_diagnostics.incomplete_node_ids
+    assert result.forest_nodes
+
+
+def test_active_sppf_cycle_keeps_an_independent_valid_derivation() -> None:
+    first = GrammarToken(
+        "a" * 64, "1", ("number_candidate",), source_order=(0,),
+        source_observation_ids=("b" * 64,),
+    )
+    plus = GrammarToken(
+        "c" * 64, "+", ("operator_candidate",), source_order=(1,),
+        source_observation_ids=("d" * 64,),
+    )
+    second = GrammarToken(
+        "e" * 64, "2", ("number_candidate",), source_order=(2,),
+        source_observation_ids=("f" * 64,),
+    )
+
+    def number_branch(prefix: str, token: GrammarToken, start: int) -> tuple[PackedForestNode, ...]:
+        terminal_id = f"{prefix}-terminal"
+        primary_id = f"{prefix}-primary"
+        postfix_id = f"{prefix}-postfix"
+        unary_id = f"{prefix}-unary"
+        power_id = f"{prefix}-power"
+        multiplicative_id = f"{prefix}-multiplicative"
+        additive_id = f"{prefix}-additive"
+        end = start + 1
+        return (
+            PackedForestNode(terminal_id, "@number", start, end, (token.token_id,), (), "number"),
+            PackedForestNode(primary_id, "Primary", start, end, (token.token_id,), (
+                PackedAlternative("sd05.primary.number.v1", (terminal_id,)),
+            )),
+            PackedForestNode(postfix_id, "Postfix", start, end, (token.token_id,), (
+                PackedAlternative("sd05.expression.postfix.primary.v1", (primary_id,)),
+            )),
+            PackedForestNode(unary_id, "Unary", start, end, (token.token_id,), (
+                PackedAlternative("sd05.expression.unary.postfix.v1", (postfix_id,)),
+            )),
+            PackedForestNode(power_id, "Power", start, end, (token.token_id,), (
+                PackedAlternative("sd05.expression.power.unary.v1", (unary_id,)),
+            )),
+            PackedForestNode(multiplicative_id, "Multiplicative", start, end, (token.token_id,), (
+                PackedAlternative("sd05.expression.multiplicative.power.v1", (power_id,)),
+            )),
+            PackedForestNode(additive_id, "Additive", start, end, (token.token_id,), (
+                PackedAlternative("sd05.expression.additive.term.v1", (multiplicative_id,)),
+            )),
+        )
+
+    left_branch = number_branch("left", first, 0)
+    right_branch = number_branch("right", second, 2)
+    plus_node = PackedForestNode(
+        "plus-terminal", "@additive", 1, 2, (plus.token_id,), (), "additive"
+    )
+    additive_root = PackedForestNode(
+        "recursive-additive",
+        "Additive",
+        0,
+        3,
+        (first.token_id, plus.token_id, second.token_id),
+        (
+            PackedAlternative(
+                "sd05.expression.additive.binary.v1",
+                ("recursive-additive", "plus-terminal", "right-multiplicative"),
+            ),
+            PackedAlternative(
+                "sd05.expression.additive.binary.v1",
+                ("left-additive", "plus-terminal", "right-multiplicative"),
+            ),
+        ),
+    )
+    expression = PackedForestNode(
+        "expression", "Expression", 0, 3,
+        (first.token_id, plus.token_id, second.token_id),
+        (PackedAlternative("sd05.expression.additive.v1", ("recursive-additive",)),),
+    )
+    root = PackedForestNode(
+        "root", "Content", 0, 3,
+        (first.token_id, plus.token_id, second.token_id),
+        (PackedAlternative("sd05.content.expression.v1", ("expression",)),),
+    )
+    forest = (
+        root, expression, additive_root, *left_branch, *right_branch, plus_node,
+    )
+    tokens = (first, plus, second)
+    earley = EarleyParseResult(
+        root_node_id="root",
+        root_node_ids=("root",),
+        forest_nodes=forest,
+        steps=0,
+        admission_context="document_root",
+    )
+
+    result = materialize_sd05_earley_result(
+        earley, tokens, admission_context="document_root"
+    )
+
+    assert result.alternatives
+    assert all(not alternative.complete for alternative in result.alternatives)
+    assert result.root_node_id is None
+    assert result.materialization_diagnostics.active_cycle_encounters > 0
+    assert result.materialization_diagnostics.invalid_forest_references == 0
+    assert set(result.partial_root_token_ids) == {
+        first.token_id, plus.token_id, second.token_id,
+    }
 
 
 
@@ -691,6 +855,10 @@ def test_public_parser_uses_earley_forest_and_preserves_ambiguity() -> None:
                 SimpleNamespace(kind=kind) for kind in token.kinds
             ),
             source_order_start=token.source_order,
+            source_observation_ids=(f"{token.source_order[0] + 1:064x}",),
+            script_vertical_role=None,
+            script_position_evidence_ids=(),
+            script_position_measurement_status="unavailable",
         )
         for token in tokens
     )

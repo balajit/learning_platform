@@ -23,6 +23,7 @@ from learning_platform.models.v1.notation import (
     NotationJointGraph,
     NotationJointGraphEdge,
     NotationJointGraphNode,
+    NotationOwnerReference,
     NotationProjection,
     NotationSourceRange,
     NotationSourceReference,
@@ -41,11 +42,22 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     SpatialObservation,
 )
 from learning_platform.pipeline.v1.specialists.notation_grammar import (
+    CONVENTION_PROFILE_VERSION,
     GRAMMAR_VERSION,
+    MATERIALIZER_VERSION,
     PARSER_VERSION,
+    PRODUCTION_ADMISSION_VERSION,
+    RHS_ROLE_MAP_VERSION,
+    SD05_PRODUCTION_ADMISSION,
+    GrammarLimitEvent,
+    NotationStructureComponentRole,
+    ParseAdmissionContext,
+    ParseComponentRole,
+    SD05ProductionAdmission,
     parse_alternative_dict,
     parse_notation_tokens,
 )
+from learning_platform.pipeline.v1.specialists.notation_manifest import MANIFEST_VERSION
 from learning_platform.pipeline.v1.specialists.notation_policy import (
     NotationPolicyContext,
     NotationPolicyManifest,
@@ -53,18 +65,18 @@ from learning_platform.pipeline.v1.specialists.notation_policy import (
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
     RELATIONSHIP_RULE_VERSION,
     NotationDrawingOwnerBinding,
-    NotationOwnerReference,
     NotationPageRegionReference,
     NotationRelationshipGraph,
     require_global_resolution_scope,
 )
 from learning_platform.pipeline.v1.specialists.notation_resolver import (
     NotationResolutionResult,
+    NotationStructureHypothesis,
     ResolvedNotationStructure,
 )
 
 RECONSTRUCTION_PRODUCER = "notation_joint_reconstruction"
-RECONSTRUCTION_RULE_VERSION = "1.8"
+RECONSTRUCTION_RULE_VERSION = "1.9"
 MAX_GEOMETRY_SEEDED_PARSE_REQUESTS = 128
 MAX_GEOMETRY_SEEDED_PARSE_TOKENS = 64
 MAX_JOINT_GRAPH_NODES = 4096
@@ -135,8 +147,13 @@ class GeometrySeededParseRequest(BaseModel):
     outcome: Literal["parsed", "no_match", "resource_limit_exceeded", "unavailable"]
     parse_alternatives: tuple[dict[str, object], ...] = ()
     grammar_root_node_ids: tuple[str, ...] = ()
-    grammar_limit_name: str | None = None
-    grammar_limit_value: int | None = Field(default=None, ge=1)
+    admission_context: ParseAdmissionContext | None = None
+    parse_component_role: ParseComponentRole | None = None
+    structure_component_role: NotationStructureComponentRole | None = None
+    parent_hypothesis_id: str | None = Field(default=None, min_length=64, max_length=64)
+    parent_production_id: str | None = None
+    parent_rhs_index: int | None = Field(default=None, ge=0)
+    grammar_limit_events: tuple[GrammarLimitEvent, ...] = ()
     component_role: Literal[
         "source", "target", "base", "script", "numerator", "denominator",
         "row_member", "attachment", "component", "evidence",
@@ -144,6 +161,13 @@ class GeometrySeededParseRequest(BaseModel):
     geometry_kind: str = "script_attachment_candidate"
     source_observation_ids: tuple[str, ...] = ()
     reason: str = Field(min_length=1)
+    grammar_version: str = GRAMMAR_VERSION
+    convention_profile_version: str = CONVENTION_PROFILE_VERSION
+    parser_version: str = PARSER_VERSION
+    materializer_version: str = MATERIALIZER_VERSION
+    manifest_version: str = MANIFEST_VERSION
+    admission_registry_version: str = PRODUCTION_ADMISSION_VERSION
+    rhs_role_map_version: str = RHS_ROLE_MAP_VERSION
 
     @model_validator(mode="after")
     def validate_request(self) -> GeometrySeededParseRequest:
@@ -163,8 +187,17 @@ class GeometrySeededParseRequest(BaseModel):
             raise ValueError("geometry-seeded source observation IDs must be unique")
         if self.outcome == "parsed" and not self.parse_alternatives:
             raise ValueError("parsed geometry-seeded requests require parse alternatives")
-        if self.outcome == "resource_limit_exceeded" and not self.grammar_limit_name:
-            raise ValueError("limited geometry-seeded requests require the parser limit name")
+        if self.outcome in {"parsed", "resource_limit_exceeded"} and (
+            self.admission_context != "geometry_component"
+            or self.parent_hypothesis_id is None
+            or self.parent_production_id is None
+            or self.parent_rhs_index is None
+            or self.parse_component_role is None
+            or self.structure_component_role is None
+        ):
+            raise ValueError("geometry parse results require their exact admitted parent RHS context")
+        if self.outcome == "resource_limit_exceeded" and not self.grammar_limit_events:
+            raise ValueError("limited geometry-seeded requests require ordered limit events")
         return self
 
 
@@ -2397,6 +2430,83 @@ def _geometry_seed_specs(
     ))
 
 
+def _validated_geometry_parent_request(
+    resolution_result: NotationResolutionResult,
+    *,
+    candidate_id: str,
+    component_role: str,
+    token_ids: tuple[str, ...],
+    owner_path: Sequence[NotationOwnerReference],
+) -> tuple[str, str, int, ParseComponentRole, NotationStructureComponentRole] | None:
+    """Resolve one geometry seed through an accepted grammar-root hypothesis."""
+    structure_roles: dict[str, NotationStructureComponentRole] = {
+        "numerator": "fraction_numerator",
+        "denominator": "fraction_denominator",
+        "base": "script_base",
+        "script": "script_operand_list",
+    }
+    structure_role = structure_roles.get(component_role)
+    if structure_role is None:
+        return None
+    hypotheses_by_id = {
+        item.hypothesis_id: item for item in resolution_result.structure_hypotheses
+    }
+    validations_by_id = {
+        item.hypothesis_id: item for item in resolution_result.ownership_validations
+    }
+    matching_parents: list[
+        tuple[NotationStructureHypothesis, SD05ProductionAdmission]
+    ] = []
+    for candidate_hypothesis in resolution_result.structure_hypotheses:
+        if (
+            candidate_hypothesis.origin_kind != "grammar_root"
+            or candidate_hypothesis.root_production_id is None
+            or candidate_hypothesis.completeness != "complete"
+            or candidate_hypothesis.disposition in {"rejected", "ambiguous", "unsupported"}
+            or _owner_key(candidate_hypothesis.owner_path) != _owner_key(owner_path)
+            or validations_by_id.get(candidate_hypothesis.hypothesis_id) is None
+            or validations_by_id[candidate_hypothesis.hypothesis_id].disposition != "valid"
+        ):
+            continue
+        parent_entry = SD05_PRODUCTION_ADMISSION.get(candidate_hypothesis.root_production_id)
+        if parent_entry is None:
+            continue
+        referenced_tokens: set[str] = set()
+        for component in candidate_hypothesis.direct_components:
+            if component.role != structure_role:
+                continue
+            if component.reference_kind == "token":
+                referenced_tokens.update(component.source_token_ids)
+            else:
+                child = hypotheses_by_id.get(component.reference_id)
+                child_validation = (
+                    validations_by_id.get(child.hypothesis_id) if child is not None else None
+                )
+                if child is not None and child_validation is not None and child_validation.disposition == "valid":
+                    referenced_tokens.update(child.recursive_source_token_ids)
+        if set(token_ids) == referenced_tokens:
+            matching_parents.append((candidate_hypothesis, parent_entry))
+    if len(matching_parents) != 1:
+        return None
+    hypothesis, parent = matching_parents[0]
+    requests = tuple(
+        item for item in parent.authorized_component_requests
+        if item[1] == "child" and item[2] == structure_role
+    )
+    if len(requests) != 1:
+        return None
+    rhs_index, _position_kind, _structure_role, parse_role = requests[0]
+    if parse_role not in parent.allowed_parse_component_roles:
+        return None
+    return (
+        hypothesis.hypothesis_id,
+        parent.production_id,
+        rhs_index,
+        parse_role,
+        structure_role,
+    )
+
+
 def reconstruct_notation_jointly(
     spatial_map: PageSpatialMap,
     relationship_graph: NotationRelationshipGraph,
@@ -2484,6 +2594,56 @@ def reconstruct_notation_jointly(
         ):
             unprocessed.append(candidate_id)
             continue
+        parent_request = _validated_geometry_parent_request(
+            resolution_result,
+            candidate_id=candidate_id,
+            component_role=component_role,
+            token_ids=token_ids,
+            owner_path=owner_path,
+        )
+        if parent_request is None:
+            request_identity = {
+                "geometry_candidate_id": candidate_id,
+                "geometry_kind": geometry_kind,
+                "component_role": component_role,
+                "token_ids": list(token_ids),
+                "owner_path": [
+                    {"element_id": item.element_id, "element_type": item.element_type}
+                    for item in owner_path
+                ],
+                "admission_context": "geometry_component",
+                "admission_unavailable": "accepted_exact_grammar_parent_missing",
+                "grammar_version": GRAMMAR_VERSION,
+                "convention_profile_version": CONVENTION_PROFILE_VERSION,
+                "manifest_version": MANIFEST_VERSION,
+                "admission_registry_version": PRODUCTION_ADMISSION_VERSION,
+                "rhs_role_map_version": RHS_ROLE_MAP_VERSION,
+                "materializer_version": MATERIALIZER_VERSION,
+                "parser_version": PARSER_VERSION,
+                "rule_version": RECONSTRUCTION_RULE_VERSION,
+            }
+            requests.append(GeometrySeededParseRequest(
+                request_id=_digest(request_identity),
+                geometry_candidate_id=candidate_id,
+                owner_path=owner_path,
+                page_region_candidate_ids=tuple(seed["page_region_candidate_ids"]),
+                row_hypothesis_ids=tuple(seed["row_hypothesis_ids"]),
+                coordinate_space=str(seed["coordinate_space"]),
+                token_ids=token_ids,
+                outcome="unavailable",
+                component_role=component_role,  # type: ignore[arg-type]
+                geometry_kind=geometry_kind,
+                source_observation_ids=source_observation_ids,
+                reason="exact accepted grammar-root parent and RHS role are unavailable",
+            ))
+            continue
+        (
+            parent_hypothesis_id,
+            parent_production_id,
+            parent_rhs_index,
+            parse_component_role,
+            structure_component_role,
+        ) = parent_request
         request_identity = {
             "geometry_candidate_id": candidate_id,
             "geometry_kind": geometry_kind,
@@ -2497,23 +2657,30 @@ def reconstruct_notation_jointly(
             "row_hypothesis_ids": list(seed["row_hypothesis_ids"]),
             "source_observation_ids": list(source_observation_ids),
             "token_ids": list(token_ids),
+            "admission_context": "geometry_component",
+            "parse_component_role": parse_component_role,
+            "structure_component_role": structure_component_role,
+            "parent_hypothesis_id": parent_hypothesis_id,
+            "parent_production_id": parent_production_id,
+            "parent_rhs_index": parent_rhs_index,
             "grammar_version": GRAMMAR_VERSION,
+            "convention_profile_version": CONVENTION_PROFILE_VERSION,
+            "manifest_version": MANIFEST_VERSION,
+            "admission_registry_version": PRODUCTION_ADMISSION_VERSION,
+            "rhs_role_map_version": RHS_ROLE_MAP_VERSION,
+            "materializer_version": MATERIALIZER_VERSION,
             "parser_version": PARSER_VERSION,
             "rule_version": RECONSTRUCTION_RULE_VERSION,
-            "allow_single_atom_operands": component_role in {
-                "numerator", "denominator",
-            },
         }
         try:
             grammar = parse_notation_tokens(
                 selected,
-                allow_physics_patterns=(
-                    bool(owner_path)
-                    and owner_path[-1].element_type == "equation"
-                ),
-                allow_single_atom_operands=component_role in {
-                    "numerator", "denominator",
-                },
+                admission_context="geometry_component",
+                parse_component_role=parse_component_role,
+                structure_component_role=structure_component_role,
+                parent_hypothesis_id=parent_hypothesis_id,
+                parent_production_id=parent_production_id,
+                parent_rhs_index=parent_rhs_index,
             )
             alternatives = tuple(
                 parse_alternative_dict(item) for item in grammar.alternatives
@@ -2536,13 +2703,19 @@ def reconstruct_notation_jointly(
                     item.root_node_id for item in grammar.alternatives
                     if item.root_node_id
                 ),
-                grammar_limit_name=grammar.limit_name,
-                grammar_limit_value=grammar.limit_value,
+                admission_context="geometry_component",
+                parse_component_role=parse_component_role,
+                structure_component_role=structure_component_role,
+                parent_hypothesis_id=parent_hypothesis_id,
+                parent_production_id=parent_production_id,
+                parent_rhs_index=parent_rhs_index,
+                grammar_limit_events=grammar.limit_events,
                 component_role=component_role,  # type: ignore[arg-type]
                 geometry_kind=geometry_kind,
                 source_observation_ids=source_observation_ids,
                 reason=(
-                    f"bounded parser stopped at {grammar.limit_name}"
+                    "bounded parser reached ordered resource limits: "
+                    + ", ".join(item.limit_name for item in grammar.limit_events)
                     if grammar.limit_exceeded
                     else f"shared SD-05 grammar parsed geometry component {geometry_kind}/{component_role}"
                     if alternatives

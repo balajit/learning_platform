@@ -39,6 +39,7 @@ from learning_platform.pipeline.v1.specialists.notation_candidates import (
     NotationCandidate,
     NotationCandidateSet,
     NotationTerminalDisposition,
+    NotationToken,
 )
 from learning_platform.pipeline.v1.specialists.registry import (
     SpecialistDescriptor,
@@ -109,13 +110,13 @@ def _candidate_evidence(
     archive: CaptureArchive,
     source_index: SourceObservationIndex,
     candidate: NotationCandidate,
-    tokens_by_id: dict[str, object],
+    tokens_by_id: dict[str, NotationToken],
     suffix: str,
 ) -> tuple[ClaimEvidenceReference, ...]:
     address_ids = sorted({
         address_id
         for token_id in candidate.token_ids
-        for address_id in getattr(tokens_by_id[token_id], "source_address_ids")
+        for address_id in tokens_by_id[token_id].source_address_ids
     })
     if not address_ids:
         raise ValueError("notation claim requires at least one source-address reference")
@@ -148,12 +149,12 @@ def _claim_for_candidate(
     if candidate.outcome == "ambiguous":
         for index, alternative in enumerate(candidate.parse_alternatives):
             alternative_token_ids = tuple(
-                str(item) for item in cast(list[str], alternative.get("token_ids", []))
+                str(item) for item in cast("list[str]", alternative.get("token_ids", []))
             )
             alternative_address_ids = sorted({
                 address_id
                 for token_id in alternative_token_ids
-                for address_id in getattr(tokens_by_id[token_id], "source_address_ids")
+                for address_id in tokens_by_id[token_id].source_address_ids
             })
             alternative_evidence = tuple(
                 _evidence(
@@ -187,10 +188,23 @@ def _claim_for_candidate(
         "grammar_version": candidate.grammar_version,
         "convention_profile_version": candidate.convention_profile_version,
         "parser_version": candidate.parser_version,
+        "materializer_version": candidate.materializer_version,
+        "manifest_version": candidate.manifest_version,
+        "admission_registry_version": candidate.admission_registry_version,
+        "rhs_role_map_version": candidate.rhs_role_map_version,
         "grammar_steps": candidate.grammar_steps,
-        "grammar_limit_exceeded": candidate.grammar_limit_exceeded,
-        "grammar_limit_name": candidate.grammar_limit_name,
-        "grammar_limit_value": candidate.grammar_limit_value,
+        "grammar_limit_events": [
+            {
+                "stage": item.stage,
+                "limit_name": item.limit_name,
+                "limit_value": item.limit_value,
+                "attempted_count": item.attempted_count,
+                "scope_id": item.scope_id,
+                "last_examined_key": list(item.last_examined_key or ()),
+                "reason": item.reason,
+            }
+            for item in candidate.grammar_limit_events
+        ],
         "failure_code": candidate.failure_code,
         "structural_prerequisites": list(candidate.structural_prerequisites),
         "family_labels": list(candidate.family_labels),

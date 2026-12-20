@@ -2,19 +2,38 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from learning_platform.pipeline.v1.specialists.notation_candidates import _lexical_alternatives
 from learning_platform.pipeline.v1.specialists.notation_grammar import (
     GRAMMAR_VERSION,
+    SD05_PRODUCTION_ADMISSION,
+    SD05_RHS_ROLE_MAPS,
+    GrammarAdmissionConfigurationError,
     packed_parse_node_dict,
     parse_alternative_dict,
-    parse_notation_tokens,
 )
+from learning_platform.pipeline.v1.specialists.notation_grammar import (
+    parse_notation_tokens as _parse_notation_tokens,
+)
+
+
+def parse_notation_tokens(source_tokens, **kwargs):
+    kwargs.setdefault("admission_context", "document_root")
+    return _parse_notation_tokens(source_tokens, **kwargs)
 
 
 def _walk_for_test(node):
     yield node
     for child in node.children:
         yield from _walk_for_test(child)
+
+
+def _walk_rhs_for_test(node):
+    yield node
+    children = node.rhs_children if node.rhs_children else node.children
+    for child in children:
+        yield from _walk_rhs_for_test(child)
 
 
 def _tokens(*items: tuple[str, str, str]) -> tuple[SimpleNamespace, ...]:
@@ -38,6 +57,10 @@ def _tokens(*items: tuple[str, str, str]) -> tuple[SimpleNamespace, ...]:
                 text=text,
                 alternatives=tuple(SimpleNamespace(kind=item) for item in token_kinds),
                 source_order_start=(0, 0, index),
+                source_observation_ids=(f"{index + 1:064x}",),
+                script_vertical_role=None,
+                script_position_evidence_ids=(),
+                script_position_measurement_status="unavailable",
                 gap_before=pending_space,
             ))
             pending_space = False
@@ -47,6 +70,10 @@ def _tokens(*items: tuple[str, str, str]) -> tuple[SimpleNamespace, ...]:
             text=text,
             alternatives=(SimpleNamespace(kind="whitespace"),),
             source_order_start=(0, 0, index),
+            source_observation_ids=(f"{index + 1:064x}",),
+            script_vertical_role=None,
+            script_position_evidence_ids=(),
+            script_position_measurement_status="unavailable",
             gap_before=False,
         ))
     return tuple(tokens)
@@ -81,10 +108,7 @@ def _materialization_summary(result: object) -> str:
         if item.alternatives_truncated
     )
     return repr((
-        result.limit_name,
-        result.limit_value,
-        result.earley_limit_name,
-        result.earley_limit_value,
+        result.limit_events,
         (
             materialization.packed_nodes_expanded,
             materialization.derivation_combinations_examined,
@@ -147,13 +171,18 @@ def test_compositional_grammar_recognizes_relation_with_nested_arithmetic() -> N
     assert all(set(item.token_ids).issubset(expected) for item in result.alternatives)
 
 
-def test_single_atom_operand_parsing_is_explicitly_opt_in() -> None:
+def test_single_atom_operand_parsing_requires_an_exact_parent_rhs_request() -> None:
     identifier_tokens = _tokens(_identifier("operand", "x"))
     assert not parse_notation_tokens(identifier_tokens).alternatives
 
     number_result = parse_notation_tokens(
         _tokens(_number("numerator", "3")),
-        allow_single_atom_operands=True,
+        admission_context="operand_component",
+        parse_component_role="numeric_value",
+        structure_component_role="numeric_value",
+        parent_hypothesis_id="f" * 64,
+        parent_production_id="sd05.function.power_application.v1",
+        parent_rhs_index=2,
     )
     assert number_result.alternatives
     assert any(
@@ -163,13 +192,152 @@ def test_single_atom_operand_parsing_is_explicitly_opt_in() -> None:
 
     identifier_result = parse_notation_tokens(
         identifier_tokens,
-        allow_single_atom_operands=True,
+        admission_context="operand_component",
+        parse_component_role="identifier",
+        structure_component_role="identifier",
+        parent_hypothesis_id="e" * 64,
+        parent_production_id="sd05.function.power_application.v1",
+        parent_rhs_index=0,
     )
     assert identifier_result.alternatives
     assert any(
         "sd05.lexical.identifier_alternative.v1" in item.production_ids
         for item in identifier_result.alternatives
     )
+
+
+def test_operand_request_cannot_claim_a_different_parent_rhs_role() -> None:
+    with pytest.raises(GrammarAdmissionConfigurationError, match="does not authorize"):
+        parse_notation_tokens(
+            _tokens(_number("operand", "3")),
+            admission_context="operand_component",
+            parse_component_role="numeric_value",
+            structure_component_role="numeric_value",
+            parent_hypothesis_id="d" * 64,
+            parent_production_id="sd05.function.power_application.v1",
+            parent_rhs_index=1,
+        )
+
+
+def test_public_parser_requires_an_explicit_admission_context() -> None:
+    with pytest.raises(TypeError, match="admission_context"):
+        _parse_notation_tokens(_tokens(_number("operand", "3")))
+
+
+def test_missing_identifier_source_evidence_remains_unknown() -> None:
+    token = SimpleNamespace(
+        token_id="x",
+        text="x",
+        alternatives=(SimpleNamespace(kind="identifier_candidate"),),
+        source_order_start=(0, 0, 0),
+        source_observation_ids=(),
+        script_vertical_role=None,
+        script_position_evidence_ids=(),
+        script_position_measurement_status="unavailable",
+    )
+    result = parse_notation_tokens((token,))
+
+    unresolved = [
+        alternative for alternative in result.alternatives
+        if alternative.admission_disposition == "unresolved"
+    ]
+    assert unresolved
+    assert any(
+        evaluation.status == "unknown"
+        and evaluation.reason_codes == ("source_observation_unavailable",)
+        for alternative in unresolved
+        for evaluation in alternative.prerequisite_evaluations
+    )
+
+
+def test_rhs_role_registry_partitions_every_active_production_position() -> None:
+    assert set(SD05_RHS_ROLE_MAPS) == set(SD05_PRODUCTION_ADMISSION)
+    for production_id, admission in SD05_PRODUCTION_ADMISSION.items():
+        assert tuple(
+            item.rhs_index for item in admission.rhs_role_map.positions
+        ) == tuple(range(len(admission.manifest_entry.rhs))), production_id
+
+
+def test_prime_postfix_preserves_exact_source_multiplicity_without_derivative_claims() -> None:
+    result = parse_notation_tokens(_tokens(
+        _identifier("base", "f"),
+        ("prime-one", "′", "prime_candidate"),
+        ("prime-two", "′", "prime_candidate"),
+    ))
+
+    assert result.alternatives
+    full_span = [
+        item for item in result.alternatives
+        if item.root_node_id == result.root_node_id
+    ]
+    assert full_span
+    assert all(
+        "notation.prime.postfix.v1" in item.production_ids
+        for item in full_span
+    )
+    prime_markers = [
+        node for alternative in full_span
+        for node in _walk_rhs_for_test(alternative.root)
+        if node.kind == "prime_marker"
+    ]
+    assert {token_id for node in prime_markers for token_id in node.token_ids} == {
+        "prime-one", "prime-two",
+    }
+    assert [
+        dict(node.attributes).get("prime_multiplicity")
+        for node in prime_markers
+    ].count("1") == 2
+    assert not any("derivative" in production for item in result.alternatives for production in item.production_ids)
+
+
+def test_double_prime_glyph_retains_two_prime_marks_on_one_source_token() -> None:
+    result = parse_notation_tokens(_tokens(
+        _identifier("base", "f"),
+        ("double-prime", "″", "prime_candidate"),
+    ))
+
+    assert result.alternatives
+    full_span = [
+        item for item in result.alternatives
+        if item.root_node_id == result.root_node_id
+    ]
+    marker = next(
+        node for alternative in full_span
+        for node in _walk_rhs_for_test(alternative.root)
+        if node.kind == "prime_marker"
+    )
+    assert marker.token_ids == ("double-prime",)
+    assert dict(marker.attributes)["prime_multiplicity"] == "2"
+
+
+def test_primed_function_application_is_admitted_without_derivative_semantics() -> None:
+    result = parse_notation_tokens(_tokens(
+        _identifier("function", "f"),
+        ("prime", "′", "prime_candidate"),
+        _delimiter("open", "("),
+        _identifier("argument", "x"),
+        _delimiter("close", ")"),
+    ))
+    applications = [
+        item for item in result.alternatives
+        if item.root_node_id == result.root_node_id
+        and "notation.function.application.prime.v1" in item.production_ids
+    ]
+
+    assert applications
+    assert all(item.admission_disposition == "eligible" for item in applications)
+    assert all("derivative" not in item.root.kind for item in applications)
+    assert not any(
+        "derivative" in production
+        for item in applications for production in item.production_ids
+    )
+
+
+def test_ascii_apostrophe_is_not_lexically_promoted_without_math_context() -> None:
+    kinds = {item.kind for item in _lexical_alternatives("'")}
+
+    assert "punctuation_candidate" in kinds
+    assert "prime_candidate" not in kinds
 
 
 def test_compositional_grammar_handles_nested_groups_and_power_precedence() -> None:
@@ -195,8 +363,8 @@ def test_compositional_grammar_handles_nested_groups_and_power_precedence() -> N
 
 def test_documented_associativity_profiles_retain_competing_parses() -> None:
     relation = parse_notation_tokens(_tokens(
-        _identifier("a", "a"), _operator("eq1", "="),
-        _identifier("b", "b"), _operator("eq2", "="), _identifier("c", "c"),
+        _identifier("a", "a"), _operator("rel1", "<"),
+        _identifier("b", "b"), _operator("rel2", "<"), _identifier("c", "c"),
     ))
     assert any(item.profile_id == "standard" for item in relation.alternatives), repr({
         "alternatives": [
@@ -209,6 +377,7 @@ def test_documented_associativity_profiles_retain_competing_parses() -> None:
     complete_relation_alternatives = [
         item for item in relation.alternatives
         if item.root_node_id == relation.root_node_id
+        and "sd05.content.relation.v1" in item.production_ids
     ]
     assert len({
         str(parse_alternative_dict(item)["root"])
@@ -287,7 +456,7 @@ def test_function_power_parentheses_preserve_function_and_product_parses() -> No
     ))
     assert any(item.profile_id == "standard" for item in result.alternatives)
     assert any(item.profile_id == "function_power_parenthesis" for item in result.alternatives), repr(
-        (result.limit_exceeded, result.limit_name, [
+        (result.limit_exceeded, result.limit_events, [
             (item.profile_id, item.token_ids, item.production_ids)
             for item in result.alternatives
         ])
@@ -309,13 +478,13 @@ def test_script_candidates_retain_neutral_sd06_evidence_references() -> None:
     result = parse_notation_tokens(tokens)
     matching = [
         item for item in result.alternatives
-        if "sd05.expression.script_attachment.v1" in item.production_ids
+        if "sd05.expression.script_attachment.postfix_list.v1" in item.production_ids
     ]
     assert matching
     assert any(
         dict(node.attributes).get("script_position_evidence_ids") == "a" * 64
         and dict(node.attributes).get("script_position_measurement_status") == "unqualified"
-        for alternative in matching for node in _walk_for_test(alternative.root)
+        for alternative in matching for node in _walk_rhs_for_test(alternative.root)
     )
 
 
@@ -324,7 +493,11 @@ def test_subscript_operand_does_not_absorb_following_superscript() -> None:
         _identifier("x", "x"), _operator("subscript", "_"),
         _identifier("i", "i"), _operator("power", "^"), _number("two", "2"),
     ))
-    assert any("sd05.expression.subscript_candidate.v1" in item.production_ids for item in result.alternatives)
+    assert any(
+        "sd05.script_operand.subscript.v1" in item.production_ids
+        and "sd05.expression.script_attachment.postfix_list.v1" in item.production_ids
+        for item in result.alternatives
+    )
     assert any("sd05.expression.power.v1" in item.production_ids for item in result.alternatives)
     expected = {"x", "subscript", "i", "power", "two"}
     assert any(set(item.token_ids) == expected for item in result.alternatives)
@@ -337,7 +510,6 @@ def test_script_postfix_preserves_unary_precedence_and_function_power_candidates
         ("superscript", "²", "script_character_candidate"),
     ))
     assert any(item.profile_id == "standard" for item in unary.alternatives)
-    assert any(item.profile_id == "unary_tighter_than_power" for item in unary.alternatives)
     assert any(
         item.root.kind == "unary_expression"
         and item.root.children[0].kind == "scripted_expression_candidate"
@@ -538,8 +710,11 @@ def test_resource_limit_is_explicit_and_preserves_unconsumed_tokens() -> None:
     result = parse_notation_tokens(tokens, max_production_steps=1)
 
     assert result.limit_exceeded
-    assert result.limit_name == "max_production_steps"
-    assert result.limit_value == 1
+    assert any(
+        event.stage == "earley" and event.limit_name == "max_steps"
+        and event.limit_value == 1
+        for event in result.limit_events
+    )
     assert not result.alternatives
     assert not result.complete_root_token_ids
     assert set(
@@ -577,9 +752,14 @@ def test_packed_parse_forest_shares_common_subexpressions() -> None:
     assert result.forest_nodes
     node_ids = {item.node_id for item in result.forest_nodes}
     assert all(item.root_node_id in node_ids for item in result.alternatives)
-    assert any(
-        len(item.alternatives) > 1 for item in result.forest_nodes
-    )
+    child_reference_counts: dict[str, int] = {}
+    for node in result.forest_nodes:
+        for alternative in node.alternatives:
+            for child_node_id in alternative.child_node_ids:
+                child_reference_counts[child_node_id] = (
+                    child_reference_counts.get(child_node_id, 0) + 1
+                )
+    assert any(count > 1 for count in child_reference_counts.values())
 
 
 def test_parse_alternative_serialization_records_grammar_versions_and_provenance() -> None:
@@ -592,7 +772,9 @@ def test_parse_alternative_serialization_records_grammar_versions_and_provenance
     assert result.alternatives
 
     serialized = parse_alternative_dict(result.alternatives[0])
-    assert serialized["grammar_version"] == GRAMMAR_VERSION
+    assert serialized["version_provenance"]["grammar"] == GRAMMAR_VERSION
+    assert serialized["admission_context"] == "document_root"
+    assert serialized["admission_diagnostic_ids"]
     assert serialized["root_node_id"]
     assert set(serialized["token_ids"]) == {"x", "eq", "one"}
     assert serialized["root"]["token_ids"]
@@ -652,9 +834,9 @@ def test_spaced_prose_words_are_not_implicitly_multiplied() -> None:
 
 def test_relation_systems_and_nary_sequences_are_structural_candidates() -> None:
     system = parse_notation_tokens(_tokens(
-        _identifier("x", "x"), _operator("eq1", "="), _number("one", "1"),
+        _identifier("x", "x"), _operator("rel1", "<"), _number("one", "1"),
         ("comma", ",", "punctuation_candidate"),
-        _identifier("y", "y"), _operator("eq2", "="), _number("two", "2"),
+        _identifier("y", "y"), _operator("rel2", "<"), _number("two", "2"),
     ))
     assert any(
         production.startswith("sd05.system.comma_separated_relations")
@@ -775,7 +957,7 @@ def test_large_operator_application_retains_body_and_structural_prerequisite() -
     result = parse_notation_tokens(_tokens(
         _operator("sum", "∑"), _operator("subscript", "_"),
         _delimiter("open", "{"), _identifier("i", "i"),
-        _operator("eq", "="), _number("one", "1"), _delimiter("close", "}"),
+        _operator("rel", "<"), _number("one", "1"), _delimiter("close", "}"),
         _operator("power", "^"), _identifier("n", "n"),
         _identifier("term", "i"), _operator("term_power", "^"), _number("two", "2"),
     ))
@@ -896,8 +1078,13 @@ def test_integral_application_composes_bounds_body_and_differential() -> None:
     earley = result.earley_diagnostics
     materialization = result.materialization_diagnostics
     assert materialization.derivation_combinations_examined > 64
+    assert materialization.expansion_cache_hits > 0
     assert result.limit_exceeded, _materialization_summary(result)
-    assert result.limit_name == "max_parse_alternatives"
+    assert any(
+        event.stage == "public_projection"
+        and event.limit_name == "max_parse_alternatives"
+        for event in result.limit_events
+    )
 
     # Assert grammar reachability and Content composition directly in the
     # packed forest, before testing the bounded public AST projection.
@@ -985,9 +1172,9 @@ def test_integral_bounds_are_pattern_only_until_neutral_script_evidence() -> Non
     assert result.alternatives
     assert any(
         "sd05.operator.large.postfix.v1" in item.production_ids
-        and "sd05.expression.subscript_candidate.v1" in item.production_ids
+        and "sd05.script_operand.subscript.v1" in item.production_ids
         for item in result.alternatives
-    ), repr((result.limit_exceeded, result.limit_name, [
+    ), repr((result.limit_exceeded, result.limit_events, [
         (item.profile_id, item.token_ids, item.production_ids)
         for item in result.alternatives
     ]))
@@ -1012,7 +1199,7 @@ def test_large_operator_composes_with_bounded_body_candidate() -> None:
     tokens = _tokens(
         _operator("sum", "∑"), _operator("subscript", "_"),
         _delimiter("lower_open", "{"), _identifier("i", "i"),
-        _operator("eq", "="), _number("one", "1"),
+        _operator("relation", "<"), _number("one", "1"),
         _delimiter("lower_close", "}"), _operator("power", "^"),
         _identifier("n", "n"), _identifier("body", "i"),
         _operator("power2", "^"), _number("two", "2"),
@@ -1026,11 +1213,10 @@ def test_large_operator_composes_with_bounded_body_candidate() -> None:
 def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
     quantity_equation = parse_notation_tokens(
         _tokens(
-            _identifier("v", "v"), _operator("eq", "="),
+            _identifier("v", "v"), _operator("rel", "<"),
             _number("twelve", "12"), ("meter", "m", "unit_candidate"),
             _operator("slash", "/"), ("second", "s", "unit_candidate"),
         ),
-        allow_physics_patterns=True,
     )
     assert any(
         "sd05.physics_style.quantity_relation.v1" in item.production_ids
@@ -1048,7 +1234,6 @@ def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
             ("dx", "dx", "differential_candidate"),
             _operator("eq", "="), _identifier("y", "y"),
         ),
-        allow_physics_patterns=True,
     )
     assert not any(
         "sd05.physics_style.quantity_relation.v1" in item.production_ids
@@ -1059,12 +1244,7 @@ def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
         _identifier("F", "F"), _operator("eq", "="),
         _identifier("ma", "ma"),
     )
-    generic_algebra = parse_notation_tokens(fma_tokens)
-    assert not any(
-        "sd05.physics_style.F_ma.v1" in item.production_ids
-        for item in generic_algebra.alternatives
-    )
-    fma = parse_notation_tokens(fma_tokens, allow_physics_patterns=True)
+    fma = parse_notation_tokens(fma_tokens)
     fma_pattern = next(
         item for item in fma.alternatives
         if "sd05.physics_style.F_ma.v1" in item.production_ids
@@ -1076,8 +1256,14 @@ def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
     assert any(
         node.token_ids == ("ma",) for node in _walk_for_test(fma_pattern.root)
     )
+    assert fma_pattern.admission_disposition == "unresolved"
     assert any(
-        "sd05.relation.binary.v1" in item.production_ids
+        evaluation.prerequisite_id == "m2.phy01.pattern_adjudication"
+        and evaluation.status == "unknown"
+        for evaluation in fma_pattern.prerequisite_evaluations
+    )
+    assert any(
+        "sd05.equation.equality.v1" in item.production_ids
         for item in fma.alternatives
     )
 
@@ -1093,6 +1279,11 @@ def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
             text=text,
             alternatives=(SimpleNamespace(kind=kind),),
             source_order_start=(0, 0, source_order),
+            source_observation_ids=(f"{source_order + 101:064x}",),
+            script_vertical_role=(
+                "upper" if kind == "script_character_candidate" and status == "qualified"
+                else None
+            ),
             script_position_evidence_ids=(
                 (f"evidence-{token_id}",) if status in {"qualified", "unqualified"} else ()
             ),
@@ -1110,14 +1301,14 @@ def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
         source_token("as", "as", "identifier_candidate", 7),
     )
     v_squared = parse_notation_tokens(
-        qualified_v2, allow_physics_patterns=True
+        qualified_v2
     )
     assert any(
         "sd05.physics_style.v_squared_relation.v1" in item.production_ids
         for item in v_squared.alternatives
     )
     assert any(
-        "sd05.relation.binary.v1" in item.production_ids
+        "sd05.equation.equality.v1" in item.production_ids
         for item in v_squared.alternatives
     )
     assert any(
@@ -1133,7 +1324,7 @@ def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
         for index, token in enumerate(qualified_v2)
     )
     suppressed_v2 = parse_notation_tokens(
-        unqualified_v2, allow_physics_patterns=True
+        unqualified_v2
     )
     assert not any(
         "sd05.physics_style.v_squared_relation.v1" in item.production_ids
@@ -1328,8 +1519,12 @@ def test_parse_alternative_limit_is_explicit_not_silently_truncated() -> None:
         max_alternatives=1,
     )
     assert result.limit_exceeded
-    assert result.limit_name == "max_parse_alternatives"
-    assert result.limit_value == 1
+    assert any(
+        event.stage == "public_projection"
+        and event.limit_name == "max_parse_alternatives"
+        and event.limit_value == 1
+        for event in result.limit_events
+    )
     complete_alternatives = [
         item for item in result.alternatives
         if item.root_node_id == result.root_node_id
@@ -1348,8 +1543,50 @@ def test_nesting_depth_limit_is_explicit() -> None:
         parts.append(_delimiter(f"close-{index}", ")"))
     result = parse_notation_tokens(_tokens(*parts), max_nesting_depth=3)
     assert result.limit_exceeded
-    assert result.limit_name == "max_nesting_depth"
-    assert result.limit_value == 3
+    assert any(
+        event.limit_name == "max_nesting_depth" and event.limit_value == 3
+        for event in result.limit_events
+    )
+
+
+def test_materializer_expansion_attempt_limit_preserves_incomplete_root_evidence() -> None:
+    result = parse_notation_tokens(
+        _tokens(
+            _identifier("x", "x"), _operator("plus", "+"),
+            _number("one", "1"),
+        ),
+        max_expansion_attempts=1,
+    )
+
+    event = next(
+        item for item in result.limit_events
+        if item.limit_name == "max_materialization_expansion_attempts"
+    )
+    assert event.stage == "materialization"
+    assert event.limit_value == 1
+    assert event.attempted_count > event.limit_value
+    assert event.scope_id in result.partial_root_node_ids
+    assert result.materialization_diagnostics.work_truncated_expansions > 0
+    assert result.forest_nodes
+
+
+def test_materializer_combination_frontier_is_probed_and_reported() -> None:
+    result = parse_notation_tokens(
+        _tokens(("chemical", "NaCl", "chemical_element_candidate")),
+        max_derivation_combinations=1,
+    )
+
+    event = next(
+        item for item in result.limit_events
+        if item.limit_name == "max_materialization_combinations"
+    )
+    assert event.stage == "materialization"
+    assert event.limit_value == 1
+    assert event.attempted_count == 1
+    assert event.last_examined_key
+    assert result.materialization_diagnostics.frontier_probes >= 1
+    assert result.partial_root_node_ids
+    assert result.forest_nodes
 
 
 def test_lexical_alternative_and_configured_region_limits_are_explicit() -> None:
@@ -1358,8 +1595,11 @@ def test_lexical_alternative_and_configured_region_limits_are_explicit() -> None
         max_lexical_alternatives=1,
     )
     assert lexical.limit_exceeded
-    assert lexical.limit_name == "max_lexical_alternatives"
-    assert lexical.limit_value == 1
+    assert any(
+        event.stage == "earley" and event.limit_name == "max_lexical_alternatives"
+        and event.limit_value == 1
+        for event in lexical.limit_events
+    )
     assert not lexical.alternatives
 
     region = parse_notation_tokens(
@@ -1367,8 +1607,11 @@ def test_lexical_alternative_and_configured_region_limits_are_explicit() -> None
         max_region_tokens=2,
     )
     assert region.limit_exceeded
-    assert region.limit_name == "max_region_tokens"
-    assert region.limit_value == 2
+    assert any(
+        event.stage == "earley" and event.limit_name == "max_region_tokens"
+        and event.limit_value == 2
+        for event in region.limit_events
+    )
     assert not region.alternatives
 
 
@@ -1378,8 +1621,11 @@ def test_parser_region_bound_is_explicit() -> None:
     ))
     result = parse_notation_tokens(tokens)
     assert result.limit_exceeded
-    assert result.limit_name == "max_region_tokens"
-    assert result.limit_value == 256
+    assert any(
+        event.stage == "earley" and event.limit_name == "max_region_tokens"
+        and event.limit_value == 256
+        for event in result.limit_events
+    )
     assert not result.alternatives
     assert len(result.unconsumed_token_ids) == 257
 
@@ -1408,7 +1654,7 @@ def test_complete_sppf_root_and_source_coverage_survive_limited_ast_projection()
     assert result.forest_nodes
     assert all(node.start is not None and node.end is not None for node in result.forest_nodes)
     assert result.limit_exceeded
-    assert result.earley_limit_name is None
+    assert not any(event.stage == "earley" for event in result.limit_events)
 
 
 def test_parse_diagnostics_separate_chart_work_from_materialization_truncation() -> None:
@@ -1417,8 +1663,7 @@ def test_parse_diagnostics_separate_chart_work_from_materialization_truncation()
         max_alternatives=1,
     )
 
-    assert result.earley_limit_name is None
-    assert result.earley_limit_value is None
+    assert not any(event.stage == "earley" for event in result.limit_events)
     assert result.earley_diagnostics.packed_forest_nodes_created > 0
     assert result.earley_diagnostics.packed_forest_alternatives_added > 0
     assert result.materialization_diagnostics.packed_nodes_expanded > 0
@@ -1440,6 +1685,8 @@ def test_grammar_result_preserves_the_underlying_earley_limit() -> None:
     )
 
     assert result.limit_exceeded
-    assert result.limit_name == "max_production_steps"
-    assert result.earley_limit_name == "max_steps"
-    assert result.earley_limit_value == 1
+    assert any(
+        event.stage == "earley" and event.limit_name == "max_steps"
+        and event.limit_value == 1
+        for event in result.limit_events
+    )

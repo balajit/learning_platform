@@ -1,6 +1,6 @@
 # G11 — grammar manifest, role mapping and production admission
 
-**Disposition:** design-complete for the bounded SD-05 grammar/admission contract. This amendment supersedes source blocks B0089–B0091 and B0094–B0111 only where explicitly stated below. It does not claim that the target grammar, registry, or materializer has been implemented.
+**Disposition:** authoritative bounded SD-05 grammar/admission contract; the G11 implementation and scoped test population are verified, with unrelated/dependent workstreams still deferred. This amendment supersedes source blocks B0089–B0091 and B0094–B0111 only where explicitly stated below.
 
 **Reviewed repository:** \`balajit/learning_platform\`, branch \`feat/dev_canonical_model_impl_p4\`, inspected HEAD \`a359a87202478f9d22c6b9202718beffc1176734\`.
 
@@ -8,7 +8,7 @@
 
 The current parser is a bounded, source-agnostic Earley parser with an SPPF. The architecture is appropriate; the defects are in production inventory/admission, structural role projection, and materialization completeness—not in the choice of parsing algorithm.
 
-### Verified current state
+### Pre-G11 review baseline (historical)
 
 1. \`notation_grammar.py\` declares \`GRAMMAR_VERSION="sd05-compositional-1.18"\`, \`CONVENTION_PROFILE_VERSION="sd05-conventions-1.13"\`, and \`PARSER_VERSION="bounded-earley-sppf-1.6"\`.
 2. The pinned 1.18 source inventory contains 150 unique \`GrammarProduction\` declarations. The decomposed G11 manifest reconciles IDs, LHS, ordered RHS, node kind/family, profile and source attributes. The proposed 1.19 target manifest contains 171 entries: 150 − 3 replaced script-attachment productions + 8 recursive array/system productions + 16 script operand/list productions. The indexed-radical RHS and chemistry atom-count RHS also change in place.
@@ -30,6 +30,12 @@ The current parser is a bounded, source-agnostic Earley parser with an SPPF. The
 - Materialization incompleteness is collapsed into empty alternatives and a coarse limit flag; depth-sensitive memoization can reuse results under the wrong depth and global budget exhaustion can suppress a valid completed cache hit.
 - No atomic version/provenance identity for grammar, conventions, parser and materializer semantics.
 
+### Runtime implementation snapshot — 2026-12-20
+
+The working tree now declares the active 174-entry target (171 immutable baseline rows plus the three authorized prime productions), conventions 1.14, Earley parser 1.6, materializer 2.0, and admission/RHS role registries 1.1. The independent static manifest and runtime parity tests are present. Public parsing requires an explicit admission context; the compatibility operand boolean and prefix-based root admission have been removed. Materialization records complete-only depth-keyed cache entries, frontier/cycle/reference incompleteness, and ordered Earley/materialization/public-projection limit events; derivation combinations are charged once and an over-cap frontier probe is reported separately. Parse/candidate identities and serialized alternatives carry all active version identities and exact RHS children/positions.
+
+The G08 bridge is not architecturally limited to script roots. Under the owner-authorized G11 extension, it dispatches only the exact prime-postfix, after-prime-script and prime-qualified-function production IDs, verifies each complete RHS role map before projecting, and retains source-token and prime-marker provenance through ownership validation. Repeated source observations for one marker token remain distinct, ordered evidence with source-observation-local codepoint ranges and count as one owner; repeated prime tokens and combined Unicode glyph multiplicity remain distinguishable. The existing postfix-script root path and its exact parent/RHS admission are preserved. Resolver rule identity is 1.18, candidate rule identity is 1.17, and the structure-kind schema registry is version 3. ASCII apostrophes receive a prime alternative only with explicit mathematical evidence; a standalone unit alternative does not turn quoted prose into prime notation. No generic postfix fallback was introduced, and prime syntax does not infer derivative semantics. Resolver-built hypothesis identities are hashed from the normalized model projection. Geometry-seeded parsing resolves the exact valid grammar-root hypothesis, production, role and RHS index before invoking the parser. A geometry-only fraction or a raised ordinary numeral that has no exact grammar-root parent remains an explicit unavailable request; geometry cannot self-authorize document-root or operand parsing. M1-B, PHY-01, G09/G10, G12, G15 and G16 remain deferred. All 278 tests in the notation test population passed when run in resource-bounded groups (135 + 25 + 116, with the two RSS-limited relationship cases passing on isolated rerun). The original monolithic command had 228 passed and 48 capture-RSS failures, not assertion failures; the configured 4 GB limit and test assertions were not weakened. Ruff, compileall and diff checks pass. Strict mypy still reports 12 errors in pre-existing candidate/resolver typing regions, and Ruff format check reports 13 touched files would be reformatted; broad formatter churn was not applied. This is scoped G11 verification, not production readiness or qualification of deferred workstreams.
+
 ## 2. Binding architecture and scope
 
 Keep the existing flow:
@@ -42,26 +48,26 @@ G11 defines the contract between the SPPF and the shared structure-hypothesis la
 
 | Component | Target | Reason |
 |---|---|---|
-| \`GRAMMAR_VERSION\` | \`sd05-compositional-1.19\` | Production additions/replacements, RHS changes, and admission manifest |
-| \`CONVENTION_PROFILE_VERSION\` | \`sd05-conventions-1.13\` | No convention behavior change is required by G11 |
+| \`GRAMMAR_VERSION\` | \`sd05-compositional-1.20\` | 1.19 production/admission contract plus the owner-authorized prime-postfix family |
+| \`CONVENTION_PROFILE_VERSION\` | \`sd05-conventions-1.14\` | Preserve committed unit-lexical admission behavior; G11 does not modify that convention |
 | \`PARSER_VERSION\` | \`bounded-earley-sppf-1.6\` | Earley chart/SPPF algorithm remains unchanged |
 | \`MATERIALIZER_VERSION\` | \`sd05-materializer-2.0\` | Depth-aware expansion, exact admission, diagnostics and role mapping |
-| target production manifest | \`sd05-production-manifest-1.19\` | Immutable inventory and RHS parity |
-| admission registry | \`sd05-production-admission-1.0\` | Explicit disposition, roles, prerequisites and context allow-lists |
-| RHS role registry | \`sd05-rhs-role-map-1.0\` | Exact child/token/marker positions |
+| target production manifest | \`sd05-production-manifest-1.20\` | Immutable 171-row baseline plus three active prime-family declarations |
+| admission registry | \`sd05-production-admission-1.1\` | Explicit dispositions, prime candidate conditions, roles and context allow-lists |
+| RHS role registry | \`sd05-rhs-role-map-1.1\` | Exact child/token/marker positions including prime ownership |
 
-Include these identities in \`GrammarResult\`, parse/candidate identity, diagnostics, enumeration report and producer-version provenance. No compatibility adapter or dual-version fallback: this repository has no live deployment requiring legacy behavior.
+Owner version reconciliation (2026-12-20): preserve \`sd05-conventions-1.14\`, introduced by commit \`a1f61930\` for unit-lexical admission. The earlier 1.13 target was stale relative to committed behavior; do not downgrade the version or add aliases/fallbacks. The owner also authorized a prime-postfix extension: bump grammar/manifest to 1.20, admission/role registries to 1.1, and retain parser 1.6/materializer 2.0. Include all resolved identities in \`GrammarResult\`, parse/candidate identity, diagnostics, enumeration reports and producer-version provenance. No compatibility adapter or dual-version fallback.
 
 ## 3. Production manifest and registry
 
-### 3.1 The 171-entry target manifest is normative
+### 3.1 The active 174-entry target manifest is normative
 
-Use the complete row set in immutable baseline artifact [G11 part 2 — target grammar manifest](../../31-pipeline-v1-p4-stage-4m-m2/gaps/G11-part-02-target-grammar-manifest.md), not a hand-maintained abbreviated list. That manifest records all 171 production IDs, LHS, ordered RHS, node kind/family, profile, attributes, structure kind, component-list kind, completeness and disposition.
+Use the complete 171-row set in immutable baseline artifact [G11 part 2 — target grammar manifest](../../31-pipeline-v1-p4-stage-4m-m2/gaps/G11-part-02-target-grammar-manifest.md), plus the three owner-authorized prime rows in §11 below. The active 174-entry manifest records all production IDs, LHS, ordered RHS, node kind/family, profile, attributes, structure kind, component-list kind, completeness and disposition; immutable baseline files remain unchanged.
 
 The arithmetic is a consistency check, not the source of truth:
 
 \[
-150 - 3 + 8 + 16 = 171.
+150 - 3 + 8 + 16 = 171; 171 + 3 prime-family productions = 174.
 \]
 
 The three removed script-attachment productions are replaced by the role-labelled script/list forms; the eight recursive productions add bounded array/system tails; the sixteen script operand/list productions add Unicode, superscript/subscript, braced forms, recursive lists and pre/post/both attachment variants. The existing indexed-radical and chemistry atom-count productions retain their IDs but change RHS as specified in the target manifest.
@@ -351,3 +357,23 @@ This amendment supersedes G11 source blocks B0089–B0091 and B0094–B0111 only
 Unchanged baseline details and other gap contracts remain authoritative.
 
 **Implementation dependencies / qualification gates:** G03 writing-frame row geometry; G06 script-position and ScriptOperand implementation; G10 radical hypothesis consumer; G12 joint ambiguity/source accounting; G15 composition; G16 held-out qualification. G11 design closure does not imply those dependencies are implemented or empirically qualified. No application source or test changes are part of this deliverable.
+
+## 11. Owner-authorized prime-postfix extension
+
+The owner authorized prime support as an active G11 extension on 2026-12-20. Prime marks are distinct from ordinary superscript operands: A′/A″/A‴/⁗ may qualify an identifier or transformed point, f′(x) may be a prime-qualified function, and A′² is a power of a prime-qualified expression. Prime notation never implies differentiation without independent domain evidence.
+
+The immutable 171-row G11 part 2 baseline remains unchanged. This active amendment adds exactly three productions, making the runtime target manifest 174 entries and the active manifest version 1.20:
+
+| Production ID | LHS | Ordered RHS | Node kind / family | profile_id | Source attributes | Structure kind | Component-list kind | Completeness | Disposition |
+|---|---|---|---|---|---|---|---|---|---|
+| notation.prime.postfix.v1 | Postfix | Postfix @prime | prime_qualified_candidate / prime_notation | standard | — | prime_qualified_expression | — | complete | STRUCTURAL_ROOT |
+| notation.expression.script_attachment.after_prime.v1 | Postfix | Postfix ScriptOperandList | scripted_expression_candidate / scripts | standard | structural_prerequisite=sd06.script_attachment+notation.prime_postfix_base; script_side=post | script_cluster | — | complete | CONDITIONAL_ROOT; requires both prerequisites |
+| notation.function.application.prime.v1 | Primary | Postfix @open_paren ArgumentList @close_paren | function_application / functions | standard | structural_prerequisite=notation.prime_function_application | function_application | — | complete | CONDITIONAL_ROOT; requires notation.prime_function_application |
+
+Exact RHS roles are: prime postfix child 0 → prime_base via role-only source projection; terminal 1 → prime_marker; script-after-prime children 0/1 → script_base/script_operand_list; prime-function application child 0/2 → function_name/function_argument_list and terminals 1/3 → delimiter_open/delimiter_close. The prime marker keeps its original source token/observation and claim lineage. Unicode double/triple/quadruple-prime codepoints retain their intrinsic multiplicity in exact source text; repeated individual prime tokens are represented by recursive postfix hypotheses and ordered marker references. Do not normalize these forms into ScriptOperand.
+
+Unicode prime characters U+2032, U+2033, U+2034 and U+2057 create non-exclusive prime-marker lexical alternatives. Repeated individual prime characters remain separately source-addressed. ASCII apostrophe receives a prime lexical alternative only in an explicitly supported mathematical context; ordinary prose quotation/punctuation remains preserved and cannot be promoted merely by proximity. Native superscript-position evidence may be retained on the exact source observation, but it does not identify a prime marker without source-backed prime lexical evidence.
+
+The prime-postfix-base validator is satisfied only when the exact Postfix child contains a source-backed prime attachment under the same owner and source interval. The prime-function validator additionally requires the exact prime-qualified function-name child, paired source delimiters and complete argument-list child. Missing/conflicting evidence is unknown; a positive non-prime base is violated. Neither validator assigns derivative semantics. Preserve prime-qualified identifiers, transformed-point interpretations, ordinary powers and function applications as distinct candidates. A′² remains a power whose base is prime-qualified; f′(x) is a prime-qualified function application, not an accepted derivative.
+
+Required end-to-end coverage includes A′, A″, A‴, ⁗, repeated individual primes, ASCII apostrophe under mathematical and quotation contexts, A_i′ and A′_i, A′², and f′(x), with exact token/observation/P3 lineage, marker cardinality, ownership, serialization and candidate/resolver/reconstruction flow. Negative cases must preserve prose quotation, ordinary superscripts, and prime-qualified transformed-point interpretations without derivative promotion.

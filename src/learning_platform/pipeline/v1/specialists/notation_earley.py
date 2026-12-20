@@ -68,8 +68,6 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.expression.unary.v1", "Unary", ("@prefix", "Power"), "unary_expression", "algebra", attributes=(("production_aliases", "sd05.expression.unary.power_precedence.v1"),)),
     GrammarProduction("sd05.expression.unary.postfix.v1", "Unary", ("Postfix",), "expression", "algebra"),
     GrammarProduction("sd05.expression.unary.tight_prefix.v1", "TightUnary", ("@prefix", "Postfix"), "unary_expression", "algebra", "unary_tighter_than_power"),
-    GrammarProduction("sd05.expression.script_attachment.v1", "Postfix", ("Primary", "@script"), "scripted_expression_candidate", "scripts"),
-    GrammarProduction("sd05.expression.script_attachment.unary.v1", "Postfix", ("Unary", "@script"), "scripted_expression_candidate", "scripts", "unary_tighter_than_power"),
     GrammarProduction("sd05.expression.postfix.primary.v1", "Postfix", ("Primary",), "expression", "algebra"),
     GrammarProduction("sd05.primary.number.v1", "Primary", ("@number",), "number", "arithmetic"),
     GrammarProduction("sd05.lexical.identifier_alternative.v1", "Primary", ("@identifier",), "identifier", "algebra"),
@@ -105,7 +103,7 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.chemistry.formula_group.bracket.v1", "FormulaGroup", ("@open_bracket", "ChemicalFormula", "@close_bracket"), "chemical_formula_group_candidate", "chemical_formula", "chemical_symbols"),
     GrammarProduction("sd05.chemistry.formula_group.multiplier.v1", "FormulaGroup", ("FormulaGroup", "@number"), "chemical_group_multiplier_candidate", "chemical_formula", "chemical_symbols", (("structural_prerequisite", "sd06.chemical_group_multiplier_attachment"),)),
     GrammarProduction("sd05.chemistry.formula_composition.v1", "ChemicalFormula", ("ChemicalFormula", "@chemical_element_adjacent"), "chemical_formula_composition_candidate", "chemical_formula", "chemical_symbols"),
-    GrammarProduction("sd05.chemistry.atom_count_subscript.v1", "ChemicalFormula", ("ChemicalFormula", "@script"), "chemical_atom_count_candidate", "chemical_formula", "chemical_symbols", (("structural_prerequisite", "sd06.script_attachment"),) ),
+    GrammarProduction("sd05.chemistry.atom_count_subscript.v1", "ChemicalFormula", ("ChemicalFormula", "ScriptOperand"), "chemical_atom_count_candidate", "chemical_formula", "chemical_symbols", (("structural_prerequisite", "sd06.script_attachment+sd06.chemical_atom_count_attachment"),)),
     GrammarProduction("sd05.chemistry.reaction_side.species.v1", "ReactionSide", ("ChemicalFormula",), "chemical_reaction_side_candidate", "chemical_reaction"),
     GrammarProduction("sd05.chemistry.reaction_side.composition.v1", "ReactionSide", ("ReactionSide", "@participant_separator", "ChemicalFormula"), "chemical_reaction_side_candidate", "chemical_reaction"),
     GrammarProduction("sd05.chemistry.reaction_arrow.v1", "ChemicalReaction", ("ReactionSide", "@reaction_arrow", "ReactionSide"), "chemical_reaction_candidate", "chemical_reaction", "chemical_symbols"),
@@ -123,16 +121,16 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.vector_calculus.operator_application.v1", "VectorExpression", ("@nabla", "@vector_operator", "Expression"), "vector_calculus_application", "vector_calculus"),
     GrammarProduction("sd05.array.separated_entries.v1", "ArrayCandidate", ("@open_paren", "Expression", "@comma", "Expression", "@close_paren"), "tuple_or_array_candidate", "matrices_arrays", "standard", (("structural_prerequisite", "sd07.array_membership"), ("production_aliases", "sd05.array.separated_entries.evidence.contract.v1"))),
     GrammarProduction("sd05.array.separated_entries.bracket.v1", "ArrayCandidate", ("@open_bracket", "Expression", "@comma", "Expression", "@close_bracket"), "tuple_or_array_candidate", "matrices_arrays", "standard", (("structural_prerequisite", "sd07.array_membership"), ("production_aliases", "sd05.array.separated_entries.bracket.evidence.contract.v1"))),
-    GrammarProduction("sd05.system.comma_separated_relations.v1", "SystemCandidate", ("@open_brace", "Relation", "@comma", "Relation", "@close_brace"), "system_candidate", "systems"),
+    GrammarProduction("sd05.system.comma_separated_relations.v1", "SystemCandidate", ("@open_brace", "Relation", "@comma", "Relation", "@close_brace"), "system_candidate", "systems", "standard", (("structural_prerequisite", "sd07.system_membership"),)),
     GrammarProduction("sd05.function.composition.v1", "FunctionComposition", ("Expression", "@composition", "Expression"), "function_composition_candidate", "functions"),
     GrammarProduction("sd05.sequence.ellipsis.v1", "SequenceCandidate", ("Expression", "@ellipsis", "Expression"), "sequence_candidate", "sequences"),
-    GrammarProduction("sd05.expression.radical.v1", "Radical", ("@radical", "Expression"), "radical_candidate", "radicals"),
-    GrammarProduction("sd05.expression.indexed_radical.v1", "Radical", ("@script", "@radical", "Expression"), "indexed_radical_candidate", "radicals", "standard", (("structural_prerequisite", "sd06.script_attachment+sd07.radical_scope"), ("production_aliases", "sd05.expression.indexed_radical.evidence.v1"))),
+    GrammarProduction("sd05.expression.radical.v1", "Radical", ("@radical", "Expression"), "radical_candidate", "radicals", "standard", (("structural_prerequisite", "sd07.radical_scope"),)),
+    GrammarProduction("sd05.expression.indexed_radical.v1", "Radical", ("ScriptOperand", "@radical", "Expression"), "indexed_radical_candidate", "radicals", "standard", (("structural_prerequisite", "sd06.script_attachment+sd07.radical_scope"), ("production_aliases", "sd05.expression.indexed_radical.evidence.v1"))),
     GrammarProduction("sd05.function.power_application.v1", "Primary", ("@identifier", "@power", "@number", "@open_paren", "Expression", "@close_paren"), "function_power_application_candidate", "functions", "function_power_parenthesis"),
     GrammarProduction("sd05.content.physics_style_pattern.v1", "Content", ("PhysicsPattern",), "physics_style_pattern_candidate", "physics_style_pattern", "physics_style_patterns"),
     GrammarProduction("sd05.physics_style.quantity_relation.v1", "PhysicsPattern", ("Relation",), "physics_quantity_relation_candidate", "physics_style_pattern", "quantity_bearing_relation"),
-    GrammarProduction("sd05.physics_style.F_ma.v1", "PhysicsPattern", ("@physics_force_symbol", "@equality", "@physics_ma_identifier"), "physics_fma_template_candidate", "physics_style_pattern", "physics_template_F_ma"),
-    GrammarProduction("sd05.physics_style.v_squared_relation.v1", "PhysicsPattern", ("@physics_velocity", "@script", "@equality", "@physics_initial_velocity", "@script", "@additive", "@number", "@physics_as_identifier"), "physics_v_squared_template_candidate", "physics_style_pattern", "physics_template_v2_u2_2as"),
+    GrammarProduction("sd05.physics_style.F_ma.v1", "PhysicsPattern", ("@physics_force_symbol", "@equality", "@physics_ma_identifier"), "physics_fma_template_candidate", "physics_style_pattern", "physics_template_F_ma", (("structural_prerequisite", "m2.phy01.pattern_adjudication"),)),
+    GrammarProduction("sd05.physics_style.v_squared_relation.v1", "PhysicsPattern", ("@physics_velocity", "@script", "@equality", "@physics_initial_velocity", "@script", "@additive", "@number", "@physics_as_identifier"), "physics_v_squared_template_candidate", "physics_style_pattern", "physics_template_v2_u2_2as", (("structural_prerequisite", "m2.phy01.pattern_adjudication"),)),
 
     GrammarProduction("sd05.content.equation.v1", "Content", ("Equation",), "equation_candidate", "relation"),
     GrammarProduction("sd05.content.definition.v1", "Content", ("Definition",), "definition_candidate", "relation"),
@@ -142,10 +140,6 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.expression.large_operator.v1", "Expression", ("LargeOperatorApplication",), "large_operator_candidate", "calculus"),
     GrammarProduction("sd05.expression.nary.v1", "Expression", ("NaryExpression",), "nary_expression_candidate", "sequences"),
     GrammarProduction("sd05.equation.equality.v1", "Equation", ("Expression", "@equality", "Expression"), "binary_expression", "relation"),
-    # Equality chains retain the documented standard and right-associative
-    # profiles, but remain inside Equation rather than competing with Relation.
-    GrammarProduction("sd05.equation.chain.left.v1", "Equation", ("Equation", "@equality", "Expression"), "relation_chain_candidate", "relation"),
-    GrammarProduction("sd05.equation.chain.right.v1", "Equation", ("Expression", "@equality", "Equation"), "relation_chain_candidate", "relation", "relation_right_associative"),
     GrammarProduction("sd05.definition.assignment.v1", "Definition", ("Expression", "@definition", "Expression"), "definition_candidate", "relation"),
     GrammarProduction("sd05.constraint.relation.v1", "Constraint", ("Expression", "@constraint_relation", "Expression"), "constraint_candidate", "relation"),
     GrammarProduction("sd05.sets_logic.relation.v1", "SetRelation", ("Expression", "@set_relation", "Expression"), "set_relation_candidate", "sets_logic"),
@@ -153,7 +147,6 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.sets_logic.quantifier.v1", "QuantifiedExpression", ("@quantifier", "Expression", "@relation", "Expression"), "quantifier_candidate", "sets_logic", attributes=(("production_aliases", "sd05.sets_logic.quantifier.application.v1"),)),
     GrammarProduction("sd05.content.quantifier.v1", "Content", ("QuantifiedExpression",), "quantifier_candidate", "sets_logic"),
     GrammarProduction("sd05.geometry.angle_prefix.v1", "Primary", ("@angle_prefix", "Expression"), "angle_prefix_candidate", "geometry"),
-    GrammarProduction("sd05.expression.subscript_candidate.v1", "Postfix", ("Primary", "@lower_marker", "Expression"), "indexed_expression_candidate", "scripts", "standard", (("structural_prerequisite", "sd06.script_attachment"),)),
     GrammarProduction("sd05.expression.nary.sequence.v1", "NaryExpression", ("@number", "@comma", "@number", "@comma", "@number"), "nary_expression_candidate", "sequences", "standard", (("structural_prerequisite", "sd07.sequence_structure"),)),
     GrammarProduction("sd05.expression.nary.pair.v1", "NaryExpression", ("@number", "@comma", "@number"), "nary_expression_candidate", "sequences", "standard", (("structural_prerequisite", "sd07.sequence_structure"),)),
     GrammarProduction("sd05.system.comma_separated_relations.unbraced.v1", "SystemCandidate", ("Relation", "@comma", "Relation"), "system_candidate", "systems", "standard", (("structural_prerequisite", "sd07.system_membership"), ("production_aliases", "sd05.system.comma_separated_relations.unbraced.evidence.contract.v1"))),
@@ -188,7 +181,34 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.function.application.adjacent.v1", "Primary", ("@function_name", "@identifier_adjacent"), "function_application", "functions"),
     GrammarProduction("sd05.primary.integral_operator.v1", "Primary", ("@integral",), "large_operator_candidate", "calculus", "large_operator_as_function"),
     GrammarProduction("sd05.primary.large_operator.v1", "Primary", ("@large_operator",), "large_operator_candidate", "calculus", "large_operator_as_function"),
-    GrammarProduction("sd05.expression.multiplicative.division.single_letter_product.v1", "Multiplicative", ("Power", "@division", "Power", "@identifier_adjacent_split"), "binary_expression", "algebra", "single_letter_product_after_division")
+    GrammarProduction("sd05.expression.multiplicative.division.single_letter_product.v1", "Multiplicative", ("Power", "@division", "Power", "@identifier_adjacent_split"), "binary_expression", "algebra", "single_letter_product_after_division"),
+    GrammarProduction("sd05.array.entry_tail.single.v1", "ArrayEntryTail", ("Expression",), "array_entry_candidate", "matrices_arrays"),
+    GrammarProduction("sd05.array.entry_tail.append.v1", "ArrayEntryTail", ("ArrayEntryTail", "@comma", "Expression"), "array_entry_candidate", "matrices_arrays"),
+    GrammarProduction("sd05.array.separated_entries.recursive.v1", "ArrayCandidate", ("@open_paren", "Expression", "@comma", "ArrayEntryTail", "@close_paren"), "tuple_or_array_candidate", "matrices_arrays", "standard", (("structural_prerequisite", "sd07.array_membership"),)),
+    GrammarProduction("sd05.array.separated_entries.bracket_recursive.v1", "ArrayCandidate", ("@open_bracket", "Expression", "@comma", "ArrayEntryTail", "@close_bracket"), "tuple_or_array_candidate", "matrices_arrays", "standard", (("structural_prerequisite", "sd07.array_membership"),)),
+    GrammarProduction("sd05.system.relation_tail.single.v1", "SystemRelationTail", ("Relation",), "system_relation_candidate", "systems"),
+    GrammarProduction("sd05.system.relation_tail.append.v1", "SystemRelationTail", ("SystemRelationTail", "@comma", "Relation"), "system_relation_candidate", "systems"),
+    GrammarProduction("sd05.system.comma_separated_relations.recursive.v1", "SystemCandidate", ("@open_brace", "Relation", "@comma", "SystemRelationTail", "@close_brace"), "system_candidate", "systems", "standard", (("structural_prerequisite", "sd07.system_membership"),)),
+    GrammarProduction("sd05.system.comma_separated_relations.unbraced_recursive.v1", "SystemCandidate", ("Relation", "@comma", "SystemRelationTail"), "system_candidate", "systems", "standard", (("structural_prerequisite", "sd07.system_membership"),)),
+    GrammarProduction("sd05.script_operand.unicode.v1", "ScriptOperand", ("@script",), "script_operand_candidate", "scripts"),
+    GrammarProduction("sd05.script_operand.superscript.v1", "ScriptOperand", ("@upper_marker", "Postfix"), "script_operand_candidate", "scripts"),
+    GrammarProduction("sd05.script_operand.subscript.v1", "ScriptOperand", ("@lower_marker", "Postfix"), "script_operand_candidate", "scripts"),
+    GrammarProduction("sd05.script_operand.superscript.braced.v1", "ScriptOperand", ("@upper_marker", "@open_brace", "Expression", "@close_brace"), "script_operand_candidate", "scripts"),
+    GrammarProduction("sd05.script_operand.subscript.braced.v1", "ScriptOperand", ("@lower_marker", "@open_brace", "Expression", "@close_brace"), "script_operand_candidate", "scripts"),
+    GrammarProduction("sd05.script_operand_list.single.v1", "ScriptOperandList", ("ScriptOperand",), "script_operand_list_candidate", "scripts"),
+    GrammarProduction("sd05.script_operand_list.recursive.v1", "ScriptOperandList", ("ScriptOperandList", "ScriptOperand"), "script_operand_list_candidate", "scripts"),
+    GrammarProduction("sd05.expression.script_attachment.postfix_list.v1", "Postfix", ("Primary", "ScriptOperandList"), "scripted_expression_candidate", "scripts", "standard", (("structural_prerequisite", "sd06.script_attachment"), ("script_side", "post"))),
+    GrammarProduction("sd05.expression.script_attachment.prescript_list.v1", "Postfix", ("ScriptOperandList", "Primary"), "scripted_expression_candidate", "scripts", "standard", (("structural_prerequisite", "sd06.script_attachment"), ("script_side", "pre"))),
+    GrammarProduction("sd05.expression.script_attachment.both_lists.v1", "Postfix", ("ScriptOperandList", "Primary", "ScriptOperandList"), "scripted_expression_candidate", "scripts", "standard", (("structural_prerequisite", "sd06.script_attachment"), ("script_side", "both"))),
+    GrammarProduction("sd05.expression.script_attachment.unary_postfix_list.v1", "Postfix", ("Unary", "ScriptOperandList"), "scripted_expression_candidate", "scripts", "standard", (("structural_prerequisite", "sd06.script_attachment"), ("script_side", "post"))),
+    GrammarProduction("sd05.expression.script_attachment.unary_prescript_list.v1", "Postfix", ("ScriptOperandList", "Unary"), "scripted_expression_candidate", "scripts", "standard", (("structural_prerequisite", "sd06.script_attachment"), ("script_side", "pre"))),
+    GrammarProduction("sd05.expression.script_attachment.unary_both_lists.v1", "Postfix", ("ScriptOperandList", "Unary", "ScriptOperandList"), "scripted_expression_candidate", "scripts", "standard", (("structural_prerequisite", "sd06.script_attachment"), ("script_side", "both"))),
+    GrammarProduction("sd05.prescript.anchor.empty_group.v1", "PrescriptAnchor", ("@open_brace", "@close_brace"), "prescript_anchor_candidate", "scripts"),
+    GrammarProduction("sd05.expression.script_attachment.prescript_anchor.v1", "Postfix", ("PrescriptAnchor", "ScriptOperandList", "Primary"), "scripted_expression_candidate", "scripts", "standard", (("structural_prerequisite", "sd06.script_attachment"), ("script_side", "pre"))),
+    GrammarProduction("sd05.expression.script_attachment.prescript_anchor_both.v1", "Postfix", ("PrescriptAnchor", "ScriptOperandList", "Primary", "ScriptOperandList"), "scripted_expression_candidate", "scripts", "standard", (("structural_prerequisite", "sd06.script_attachment"), ("script_side", "both"))),
+    GrammarProduction("notation.prime.postfix.v1", "Postfix", ("Postfix", "@prime"), "prime_qualified_candidate", "prime_notation"),
+    GrammarProduction("notation.expression.script_attachment.after_prime.v1", "Postfix", ("Postfix", "ScriptOperandList"), "scripted_expression_candidate", "scripts", "standard", (("structural_prerequisite", "sd06.script_attachment+notation.prime_postfix_base"), ("script_side", "post"))),
+    GrammarProduction("notation.function.application.prime.v1", "Primary", ("Postfix", "@open_paren", "ArgumentList", "@close_paren"), "function_application", "functions", "standard", (("structural_prerequisite", "notation.prime_function_application"),))
 )
 
 @dataclass(frozen=True)
@@ -272,6 +292,12 @@ class EarleyParseResult:
     limit_name: str | None = None
     limit_value: int | None = None
     diagnostics: EarleyDiagnostics = EarleyDiagnostics()
+    admission_context: str | None = None
+    parse_component_role: str | None = None
+    structure_component_role: str | None = None
+    parent_hypothesis_id: str | None = None
+    parent_production_id: str | None = None
+    parent_rhs_index: int | None = None
 
 
 @dataclass
@@ -296,7 +322,7 @@ class _ChartState:
     path_keys: set[tuple[str, ...]] = field(default_factory=set)
 
 
-class _LimitReached(Exception):
+class _LimitReachedError(Exception):
     def __init__(self, name: str, value: int) -> None:
         super().__init__(name)
         self.name = name
@@ -437,7 +463,7 @@ class BoundedEarleyParser:
             nonlocal steps
             steps += 1
             if steps > self.max_steps:
-                raise _LimitReached("max_steps", self.max_steps)
+                raise _LimitReachedError("max_steps", self.max_steps)
 
         def add_state(
             position: int,
@@ -453,7 +479,7 @@ class BoundedEarleyParser:
             state = charts[position].get(key)
             if state is None:
                 if state_count >= self.max_chart_states:
-                    raise _LimitReached("max_chart_states", self.max_chart_states)
+                    raise _LimitReachedError("max_chart_states", self.max_chart_states)
                 state = _ChartState(production_index, dot, origin)
                 charts[position][key] = state
                 state_count += 1
@@ -466,7 +492,7 @@ class BoundedEarleyParser:
                 return
             tick()
             if len(state.paths) >= self.max_alternatives_per_state:
-                raise _LimitReached(
+                raise _LimitReachedError(
                     "max_alternatives_per_state",
                     self.max_alternatives_per_state,
                 )
@@ -506,7 +532,7 @@ class BoundedEarleyParser:
             node_id = f"terminal:{kind}:{edge.start}:{edge.end}:{edge_index}"
             if node_id not in forest:
                 if len(forest) >= self.max_forest_nodes:
-                    raise _LimitReached("max_forest_nodes", self.max_forest_nodes)
+                    raise _LimitReachedError("max_forest_nodes", self.max_forest_nodes)
                 forest[node_id] = _MutableForestNode(
                     node_id=node_id,
                     symbol=f"@{kind}",
@@ -534,7 +560,7 @@ class BoundedEarleyParser:
             is_new = node is None
             if node is None:
                 if len(forest) >= self.max_forest_nodes:
-                    raise _LimitReached("max_forest_nodes", self.max_forest_nodes)
+                    raise _LimitReachedError("max_forest_nodes", self.max_forest_nodes)
                 node = _MutableForestNode(
                     node_id=node_id,
                     symbol=production.lhs,
@@ -546,7 +572,7 @@ class BoundedEarleyParser:
             key = (production.production_id, production.profile_id, children)
             if key not in node.alternative_keys:
                 if len(node.alternatives) >= self.max_alternatives_per_node:
-                    raise _LimitReached(
+                    raise _LimitReachedError(
                         "max_alternatives_per_node",
                         self.max_alternatives_per_node,
                     )
@@ -640,7 +666,7 @@ class BoundedEarleyParser:
                 # shared work budget without changing its public alternatives.
                 if stop_after_full_span and f"symbol:{start_symbol}:{start_position}:{input_size}" in forest:
                     break
-        except _LimitReached as error:
+        except _LimitReachedError as error:
             self._propagate_token_ids(forest, parents_by_child)
             root_id = f"symbol:{start_symbol}:0:{input_size}"
             return self._result(

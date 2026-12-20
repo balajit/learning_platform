@@ -112,11 +112,50 @@ class CandidateClaimCoverage(BaseModel):
 
 
 NotationMarkerRole = Literal[
+    "accent_mark",
+    "additive_operator",
+    "angle_prefix",
+    "charge_marker",
+    "composition_marker",
+    "constraint_marker",
+    "definition_marker",
+    "delimiter_close",
+    "delimiter_open",
+    "differential_mark",
+    "division_marker",
+    "ellipsis_marker",
+    "equality_marker",
     "fraction_bar",
+    "integral_glyph",
+    "isotope_marker",
+    "multiplicative_operator",
+    "nabla_operator",
+    "operator_glyph",
+    "operator_lower_marker",
+    "operator_upper_marker",
+    "participant_separator",
+    "phase_marker",
+    "plusminus_marker",
+    "power_marker",
+    "prefix_operator",
+    "prime_marker",
     "prescript_anchor_open",
     "prescript_anchor_close",
+    "quantifier_marker",
+    "radical_sign",
+    "radical_vinculum",
+    "reaction_arrow",
+    "relation_marker",
+    "separator",
+    "set_builder_bar",
+    "set_operator_marker",
+    "set_relation_marker",
     "script_upper_marker",
     "script_lower_marker",
+    "stoichiometric_coefficient_marker",
+    "vector_operator_marker",
+    "vector_stroke",
+    "unit_operator",
 ]
 
 
@@ -131,6 +170,7 @@ class NotationMarkerRoleReference(BaseModel):
     claim_coverage: tuple[CandidateClaimCoverage, ...] = ()
     consuming: bool
     role: NotationMarkerRole
+    prime_multiplicity: int | None = Field(default=None, ge=1, le=4)
     ordinal: int | None = Field(default=None, ge=0)
     component_role_assignment_id: str | None = Field(default=None, min_length=64, max_length=64)
     coordinate_space: str | None = None
@@ -153,6 +193,10 @@ class NotationMarkerRoleReference(BaseModel):
             raise ValueError("geometry-only markers cannot carry a text codepoint range")
         if self.source_token_id is not None and self.source_text_codepoint_range is None:
             raise ValueError("text marker references require an exact source codepoint range")
+        if (self.role == "prime_marker") != (self.prime_multiplicity is not None):
+            raise ValueError("prime markers require exact source-backed multiplicity only")
+        if self.role == "prime_marker" and self.source_token_id is None:
+            raise ValueError("prime markers require a source text token")
         return self
 
 

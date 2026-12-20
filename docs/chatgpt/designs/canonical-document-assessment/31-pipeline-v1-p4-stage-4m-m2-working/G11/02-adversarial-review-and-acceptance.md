@@ -148,27 +148,28 @@ def test_indexed_radical_requires_sd06_upper_role():
 
 | ID | Criterion | Evidence | Status |
 |---|---|---|---|
-| G11-A01 | All 171 target declarations match exact source tuples | Manifest parity test | Design specified; runtime not verified |
-| G11-A02 | Registry has exactly one entry per production | Registry totality/uniqueness test | Design specified; runtime not verified |
-| G11-A03 | Every RHS index is mapped exactly once | Role partition test | Design specified; runtime not verified |
-| G11-A04 | Root/component/lexical/wrapper dispositions are exact | Admission-context matrix | Design specified; runtime not verified |
-| G11-A05 | Parent-requested component/operand roles are enforced | Positive/negative context tests | Design specified; runtime not verified |
-| G11-A06 | Conditional prerequisites are tri-state | Missing/false/true fixtures | Design specified; runtime not verified |
-| G11-A07 | ScriptOperand is role-only and source-accounted once | token/marker/claim tests | Design specified; runtime not verified |
-| G11-A08 | Transparent wrapper preserves child and provenance | wrapper cardinality/provenance tests | Design specified; runtime not verified |
-| G11-A09 | Depth-aware memo and cache order are correct | shallow/deep visitation tests | Design specified; runtime not verified |
-| G11-A10 | Cycles/missing references remain explicit incompleteness | invalid SPPF tests | Design specified; runtime not verified |
-| G11-A11 | All resource limits have exact diagnostics | cap/frontier/cache tests | Design specified; runtime not verified |
-| G11-A12 | Recursive arrays/systems and matrix rows preserve structure | 3+ entries and rotated matrix fixtures | Design specified; runtime not verified |
-| G11-A13 | Chemistry/calculus/physics alternatives obey prerequisites | domain fixtures | Design specified; runtime not verified |
-| G11-A14 | Indexed radical maps exact ScriptOperand/radical/radicand roles | G10/G11 shared fixture | Design specified; runtime not verified |
-| G11-A15 | Version/provenance identity is complete and deterministic | serialization/ID tests | Design specified; runtime not verified |
-| G11-A16 | No prefix admission, compatibility boolean, or legacy fallback remains | static source audit | Design specified; runtime not verified |
+| G11-A01 | All 174 active target declarations (171 immutable baseline rows plus three owner-authorized prime entries) match exact source tuples | `test_notation_manifest.py` parity and mutation coverage | VERIFIED |
+| G11-A02 | Registry has exactly one entry per production | Manifest/admission totality and uniqueness tests | VERIFIED |
+| G11-A03 | Every RHS index is mapped exactly once | `test_rhs_role_registry_partitions_every_active_production_position` | VERIFIED |
+| G11-A04 | Root/component/lexical/wrapper dispositions are exact | Explicit admission-context and rejected-root tests | VERIFIED |
+| G11-A05 | Parent-requested component/operand roles are enforced | `test_operand_request_cannot_claim_a_different_parent_rhs_role` and positive exact-parent cases | VERIFIED |
+| G11-A06 | Conditional prerequisites are tri-state | Missing-evidence unknown case plus violated/satisfied prerequisite fixtures | VERIFIED |
+| G11-A07 | ScriptOperand is role-only and source-accounted once | Exact RHS mapping tests and source-accounted script/marker workflow regressions | VERIFIED |
+| G11-A08 | Transparent wrapper preserves child and provenance | Wrapper cardinality and serialization/provenance tests | VERIFIED |
+| G11-A09 | Depth-aware memo and cache order are correct | Shallow/deep cache visitation and complete-cache hit tests | VERIFIED |
+| G11-A10 | Cycles/missing references remain explicit incompleteness | Missing-child and active-cycle SPPF tests | VERIFIED |
+| G11-A11 | All resource limits have exact diagnostics | Chart, projection, expansion, combination/frontier and cache-limit tests | VERIFIED |
+| G11-A12 | Recursive arrays/systems and matrix rows preserve structure | Recursive array/system and matrix-row grammar/materializer fixtures | VERIFIED |
+| G11-A13 | Chemistry/calculus/physics alternatives obey prerequisites | Domain prerequisite and source-bounded alternative tests | VERIFIED |
+| G11-A14 | Indexed radical maps exact ScriptOperand/radical/radicand roles | Active registry role-map coverage and indexed-radical prerequisite fixture; G10 consumer integration remains deferred | VERIFIED — G11 map; G10 integration DEFERRED |
+| G11-A15 | Version/provenance identity is complete and deterministic | Version serialization, normalized identity and deterministic reconstruction tests | VERIFIED |
+| G11-A16 | No prefix admission, compatibility boolean, or legacy fallback remains | Static audit of active specialist source | VERIFIED |
+| PRIME-01 | Prime postfix, repeated marks, prime-qualified functions and compositions preserve exact source ownership without derivative promotion | Captured-PDF source-to-reconstruction cases; repeated-token/codepoint versus combined-glyph multiplicity; ASCII apostrophe mathematical/prose controls; exact role-map rejection | VERIFIED |
 
 ## 5. Final adversarial disposition
 
-**No design-blocking ambiguity remains within G11's bounded grammar/admission scope.** The design is implementation-ready because it fixes exact version identities, complete target inventory, role-map construction, admission contexts, tri-state prerequisite semantics, materialization ordering, diagnostics, and domain-specific boundaries.
+**No design-blocking ambiguity remains within G11's bounded grammar/admission scope.** Exact version identities, target inventory, role maps, admission contexts, tri-state prerequisites, materialization ordering, diagnostics and domain boundaries are implemented and covered by the scoped acceptance evidence below.
 
-The runtime is not ready to claim G11 completion. The current source is grammar 1.18 with prefix-based admission and node-only materialization memoization. G11 implementation must be a separate authorized code change followed by the full test and regression suite. G03/G06/G10/G12/G15/G16 remain explicit integration/qualification dependencies.
+The G11 runtime implementation and scoped acceptance matrix are verified. The notation test population passed when partitioned to honor the unchanged capture RSS budget; the monolithic test command crossed that budget during later tests, and its affected cases passed on isolated rerun. Ruff, compileall and diff checks pass. Strict mypy retains 12 errors in pre-existing candidate/resolver typing regions, and the formatter check reports broad churn in 13 files; neither was silently presented as passing or expanded into unrelated cleanup. M1-B/PHY-01, G09/G10 consumer integration, G12, G15 and G16 remain deferred, so this is not a production-readiness or downstream-workstream qualification claim.
 
-This is a design completion, not a grammar implementation or production-readiness claim.
+This is a verified G11 implementation and scoped qualification result, not a production-readiness or downstream-workstream qualification claim.
