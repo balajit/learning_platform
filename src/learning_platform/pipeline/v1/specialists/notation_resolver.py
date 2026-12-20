@@ -1259,6 +1259,15 @@ def _grammar_script_root_hypotheses(
             **payload,
         )
 
+    _COMPOSITE_TRANSPARENT_WRAPPERS = frozenset({
+        "sd05.expression.additive.v1",
+        "sd05.expression.additive.term.v1",
+        "sd05.expression.multiplicative.power.v1",
+        "sd05.expression.power.unary.v1",
+        "sd05.expression.unary.postfix.v1",
+        "sd05.expression.postfix.primary.v1",
+    })
+
     _COMPOSITE_BASE_PRODUCTIONS = {
         "sd05.expression.grouped.v1": (
             "fence",
@@ -1364,14 +1373,7 @@ def _grammar_script_root_hypotheses(
             return (*reference, None)
         # Only these transparent grammar wrappers may be unwrapped. This is
         # deliberately an allowlist, not a generic parse-tree traversal.
-        if node_production in {
-            "sd05.expression.additive.v1",
-            "sd05.expression.additive.term.v1",
-            "sd05.expression.multiplicative.power.v1",
-            "sd05.expression.power.unary.v1",
-            "sd05.expression.unary.postfix.v1",
-            "sd05.expression.postfix.primary.v1",
-        }:
+        if node_production in _COMPOSITE_TRANSPARENT_WRAPPERS:
             children = node.get("rhs_children", ())
             if isinstance(children, list) and len(children) == 1 and isinstance(children[0], dict):
                 return project_composite_component(candidate, children[0], owner_path, production_ids)
@@ -1621,6 +1623,32 @@ def _grammar_script_root_hypotheses(
             direct = (base_reference[0],)
             assignments = (base_reference[1],)
             base_token_ids = base_child.recursive_source_token_ids
+        elif base_node.get("production_id") in _COMPOSITE_TRANSPARENT_WRAPPERS:
+            projected_base = project_composite_component(
+                candidate, base_node, owner_path, production_ids
+            )
+            if projected_base is None:
+                return None
+            _projected_reference, _projected_assignment, base_child = projected_base
+            if base_child is None:
+                base_ids = tuple(base_node.get("token_ids", ()))
+                if len(base_ids) != 1 or base_ids[0] not in tokens_by_id:
+                    return None
+                token_base_reference = token_reference(
+                    base_ids[0], base_role, None, rule_id=prime_production_id
+                )
+                if token_base_reference is None:
+                    return None
+                direct = (token_base_reference[0],)
+                assignments = (token_base_reference[1],)
+                base_token_ids = (base_ids[0],)
+            else:
+                base_reference = child_reference(
+                    base_child, base_role, None, prime_production_id
+                )
+                direct = (base_reference[0],)
+                assignments = (base_reference[1],)
+                base_token_ids = base_child.recursive_source_token_ids
         elif base_node.get("production_id") == production_id:
             base_child = make_script_root_hypothesis(
                 candidate, base_node, owner_path, production_ids
