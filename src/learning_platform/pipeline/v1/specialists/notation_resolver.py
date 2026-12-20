@@ -1360,6 +1360,10 @@ def _grammar_script_root_hypotheses(
         if node_production in {
             "sd05.expression.additive.v1",
             "sd05.expression.additive.term.v1",
+            "sd05.expression.multiplicative.power.v1",
+            "sd05.expression.power.unary.v1",
+            "sd05.expression.unary.postfix.v1",
+            "sd05.expression.postfix.primary.v1",
         }:
             children = node.get("rhs_children", ())
             if isinstance(children, list) and len(children) == 1 and isinstance(children[0], dict):
