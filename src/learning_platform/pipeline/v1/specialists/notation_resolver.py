@@ -1342,12 +1342,12 @@ def _grammar_script_root_hypotheses(
             child = make_prime_hypothesis(candidate, node, owner_path, production_ids)
             if child is None:
                 return None
-            return (*child_reference(child, "prime_qualified_expression", None, node_production), child)
+            return (*child_reference(child, "general_expression", None, node_production), child)
         if node_production == production_id:
             child = make_script_root_hypothesis(candidate, node, owner_path, production_ids)
             if child is None:
                 return None
-            return (*child_reference(child, "script_cluster", None, node_production), child)
+            return (*child_reference(child, "general_expression", None, node_production), child)
         token_ids = tuple(node.get("token_ids", ()))
         if len(token_ids) == 1 and token_ids[0] in tokens_by_id:
             role = cast("StructureComponentRole", "general_expression")
