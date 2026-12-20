@@ -568,10 +568,10 @@ class NotationStructureHypothesis(BaseModel):
         )
         if self.direct_operand_token_ids != expected_direct_tokens:
             raise ValueError("direct operand tokens must be the ordered direct-token projection")
-        expected_marker_tokens = tuple(
+        expected_marker_tokens = tuple(dict.fromkeys(
             item.source_token_id for item in self.marker_role_references
             if item.consuming and item.source_token_id is not None
-        )
+        ))
         if self.direct_marker_token_ids != expected_marker_tokens:
             raise ValueError("direct marker tokens must be the ordered consuming-marker projection")
         expected_marker_observations = tuple(sorted({
@@ -821,8 +821,8 @@ def _structure_hypotheses(
                 coordinate_space=observation.coordinate_space,
                 owner_path=structure.owner_path,
                 geometry_evidence_id=(
-                    observation.glyph_geometry.evidence_id
-                    if observation.glyph_geometry is not None else None
+                    observation.observation_id
+                    if observation.kind == "drawing_component" else None
                 ),
             ))
 
@@ -830,10 +830,10 @@ def _structure_hypotheses(
             token_id for component in direct_components
             for token_id in component.source_token_ids
         )
-        direct_marker_token_ids = tuple(
+        direct_marker_token_ids = tuple(dict.fromkeys(
             item.source_token_id for item in marker_references
             if item.consuming and item.source_token_id is not None
-        )
+        ))
         source_observation_ids = tuple(dict.fromkeys((
             *(source_id for item in direct_components for source_id in item.source_observation_ids),
             *(item.source_observation_id for item in marker_references),
@@ -1021,9 +1021,16 @@ def _validate_structure_ownership(
                         role=role,
                     )
             marker_counts: dict[str, int] = defaultdict(int)
-            registered_marker_owners: set[tuple[str, str, int | None]] = set()
-        for marker in current.marker_role_references:
+            marker_ordinals: dict[str, list[int | None]] = defaultdict(list)
+            marker_role_owner_keys: set[tuple[str, str, int | None]] = set()
+            for marker in current.marker_role_references:
+                marker_identity = marker.source_token_id or marker.source_observation_id
+                marker_role_owner = (marker_identity, marker.role, marker.ordinal)
+                if marker_role_owner in marker_role_owner_keys:
+                    continue
+                marker_role_owner_keys.add(marker_role_owner)
                 marker_counts[marker.role] += 1
+                marker_ordinals[marker.role].append(marker.ordinal)
                 if marker.role not in {
                     marker_role for marker_role, _minimum, _maximum
                     in schema.required_marker_roles
@@ -1040,10 +1047,7 @@ def _validate_structure_ownership(
                         reference_id=marker_role,
                     )
                 ordinals = sorted(
-                    (
-                        item.ordinal for item in current.marker_role_references
-                        if item.role == marker_role
-                    ),
+                    marker_ordinals.get(marker_role, ()),
                     key=lambda ordinal: -1 if ordinal is None else ordinal,
                 )
                 expected_ordinals = (
@@ -1101,7 +1105,8 @@ def _validate_structure_ownership(
                     role=assignment_key[2], reference_id=assignment_key[0],
                 )
 
-        local_direct_owners: dict[str, list[NotationDirectComponentReference]] = defaultdict(list)
+        local_direct_owners: dict[str, list[StructureComponentRole | None]] = defaultdict(list)
+        registered_marker_owners: set[tuple[str, str, int | None]] = set()
         source_observation_union: set[str] = set()
         claim_id_union: set[str] = set()
         observed_coordinate_spaces: set[str] = set()
@@ -1131,51 +1136,48 @@ def _validate_structure_ownership(
                         role=component.role, reference_id=component.reference_id,
                     )
                     continue
-                marker_owner_key = (token.token_id, marker.role, marker.ordinal)
-                if marker_owner_key not in registered_marker_owners:
-                    registered_marker_owners.add(marker_owner_key)
-                    local_direct_owners[token.token_id].append(component)
-                    leaves.add(token.token_id)
-                    source_observation_union.update(token.source_observation_ids)
-                    if component.source_token_ids != (token.token_id,):
+                local_direct_owners[token.token_id].append(component.role)
+                leaves.add(token.token_id)
+                source_observation_union.update(token.source_observation_ids)
+                if component.source_token_ids != (token.token_id,):
+                    add(
+                        "schema_mismatch", owner_id=current_id,
+                        role=component.role, reference_id=component.reference_id,
+                    )
+                if component.source_observation_ids != token.source_observation_ids:
+                    add(
+                        "schema_mismatch", owner_id=current_id,
+                        role=component.role, reference_id=component.reference_id,
+                    )
+                if token.owner_path != current.owner_path:
+                    add(
+                        "owner_mismatch", owner_id=current_id,
+                        role=component.role, reference_id=token.token_id,
+                    )
+                for observation_id in token.source_observation_ids:
+                    observation = observations_by_id.get(observation_id)
+                    if observation is None or observation.page_number != current.page_number:
                         add(
                             "schema_mismatch", owner_id=current_id,
-                            role=component.role, reference_id=component.reference_id,
+                            role=component.role, reference_id=observation_id,
                         )
-                    if component.source_observation_ids != token.source_observation_ids:
-                        add(
-                            "schema_mismatch", owner_id=current_id,
-                            role=component.role, reference_id=component.reference_id,
-                        )
-                    if token.owner_path != current.owner_path:
+                        continue
+                    source_observation_union.add(observation_id)
+                    if observation.coordinate_space is not None:
+                        observed_coordinate_spaces.add(observation.coordinate_space)
+                    if owner_paths_by_observation.get(observation_id) != current.owner_path:
                         add(
                             "owner_mismatch", owner_id=current_id,
-                            role=component.role, reference_id=token.token_id,
+                            role=component.role, reference_id=observation_id,
                         )
-                    for observation_id in token.source_observation_ids:
-                        observation = observations_by_id.get(observation_id)
-                        if observation is None or observation.page_number != current.page_number:
-                            add(
-                                "schema_mismatch", owner_id=current_id,
-                                role=component.role, reference_id=observation_id,
-                            )
-                            continue
-                        source_observation_union.add(observation_id)
-                        if observation.coordinate_space is not None:
-                            observed_coordinate_spaces.add(observation.coordinate_space)
-                        if owner_paths_by_observation.get(observation_id) != current.owner_path:
-                            add(
-                                "owner_mismatch", owner_id=current_id,
-                                role=component.role, reference_id=observation_id,
-                            )
-                        if (
-                            current.coordinate_space is not None
-                            and observation.coordinate_space != current.coordinate_space
-                        ):
-                            add(
-                                "coordinate_mismatch", owner_id=current_id,
-                                role=component.role, reference_id=observation_id,
-                            )
+                    if (
+                        current.coordinate_space is not None
+                        and observation.coordinate_space != current.coordinate_space
+                    ):
+                        add(
+                            "coordinate_mismatch", owner_id=current_id,
+                            role=component.role, reference_id=observation_id,
+                        )
                 expected_coverage = expected_claim_coverage((token.token_id,))
                 actual_token_coverage = tuple(component.claim_coverage)
                 covered = {
@@ -1285,19 +1287,10 @@ def _validate_structure_ownership(
                     )
                 leaves.add(token.token_id)
                 source_observation_union.update(token.source_observation_ids)
-                local_direct_owners[token.token_id].append(
-                    NotationDirectComponentReference(
-                        role=(
-                            "fraction_numerator" if current.structure_kind == "fraction"
-                            else "script_operand"
-                        ),
-                        reference_kind="token",
-                        reference_id=token.token_id,
-                        source_token_ids=(token.token_id,),
-                        source_observation_ids=token.source_observation_ids,
-                        claim_coverage=marker.claim_coverage,
-                    )
-                )
+                marker_owner_key = (token.token_id, marker.role, marker.ordinal)
+                if marker_owner_key not in registered_marker_owners:
+                    registered_marker_owners.add(marker_owner_key)
+                    local_direct_owners[token.token_id].append(None)
                 expected_coverage = expected_claim_coverage((token.token_id,))
                 if expected_coverage is None or marker.claim_coverage != expected_coverage:
                     add(
@@ -1308,10 +1301,10 @@ def _validate_structure_ownership(
 
         for token_id, owners in local_direct_owners.items():
             if len(owners) > 1:
-                for component in owners:
+                for component_role in owners:
                     add(
                         "duplicate_direct_token_owner", owner_id=current_id,
-                        role=component.role, reference_id=token_id,
+                        role=component_role, reference_id=token_id,
                     )
 
         direct_owned_token_ids = set(local_direct_owners)

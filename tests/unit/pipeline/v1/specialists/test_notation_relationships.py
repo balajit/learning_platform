@@ -1851,6 +1851,10 @@ def test_fraction_resolver_requires_sd05_grammar_candidate_before_using_geometry
     assert [
         item.role for item in fraction_hypothesis.marker_role_references
     ] == ["fraction_bar"]
+    assert all(
+        item.geometry_evidence_id == item.source_observation_id
+        for item in fraction_hypothesis.marker_role_references
+    )
     reloaded_result = type(result).model_validate_json(result.model_dump_json())
     assert reloaded_result == result
 
@@ -3442,6 +3446,182 @@ def test_script_group_cap_preserves_prefix_and_exact_frontier(
         assert report.last_examined_candidate_key is not None
         assert report.next_unprocessed_candidate_key is not None
         assert report.next_unprocessed_candidate_key[-1] == tokens[base_count - 1].token_id
+
+
+def test_script_group_rejects_mixed_coordinate_frames_across_owner_lines(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=build_page_layout_map(spatial_map)
+    )
+    template = build_notation_candidate_set(spatial_map, graph).tokens[0]
+    source_address_id = template.source_address_ids[0]
+    specifications = (
+        ("x", (0, 0, 0), "coordinate-frame-a", 0.0),
+        ("²", (0, 1, 0), "coordinate-frame-a", -1.0),
+        ("ₓ", (0, 2, 0), "coordinate-frame-b", -1.0),
+    )
+    tokens: list[NotationToken] = []
+    positions: list[SimpleNamespace] = []
+    for index, (text, source_order, coordinate_space, normal_offset) in enumerate(
+        specifications
+    ):
+        token_id = f"{index + 1:064x}"
+        observation_id = f"{index + 3001:064x}"
+        tokens.append(template.model_copy(update={
+            "token_id": token_id,
+            "source_observation_ids": (observation_id,),
+            "source_order_start": source_order,
+            "source_order_end": source_order,
+            "source_range_start": index,
+            "source_range_end": index + 1,
+            "source_range_address_id": source_address_id,
+            "source_address_ids": (source_address_id,),
+            "text": text,
+            "alternatives": _lexical_alternatives(text),
+            "script_position_evidence_ids": (observation_id,),
+            "script_position_measurement_status": "unqualified",
+        }))
+        positions.append(SimpleNamespace(
+            observation_id=observation_id,
+            coordinate_space=coordinate_space,
+            writing_direction=(1.0, 0.0),
+            writing_mode=None,
+            normal_offset_from_line_reference=normal_offset,
+            normal_origin=normal_offset,
+            along_bounds=(float(index), float(index + 1)),
+        ))
+    edges = tuple(
+        SimpleNamespace(
+            candidate_id=f"{index + 4001:064x}",
+            relationship_kind="provider_sequence",
+            source_observation_id=tokens[index].source_observation_ids[0],
+            target_observation_id=tokens[index + 1].source_observation_ids[0],
+            owner_path=template.owner_path,
+        )
+        for index in range(len(tokens) - 1)
+    )
+    relationship_evidence = SimpleNamespace(
+        script_positions=tuple(positions),
+        candidates=edges,
+        enumeration_reports=graph.enumeration_reports,
+    )
+    source_candidates = SimpleNamespace(
+        archive_id=spatial_map.archive_id,
+        source_index_sha256=spatial_map.source_index_sha256,
+        page_number=spatial_map.page_number,
+        tokens=tuple(tokens),
+    )
+
+    attachments, _reports = _neutral_script_attachment_candidates(
+        relationship_evidence, source_candidates
+    )
+
+    upper_token_id, lower_token_id = tokens[1].token_id, tokens[2].token_id
+    assert tokens[1].source_order_start[:2] != tokens[2].source_order_start[:2]
+    assert tokens[1].owner_path == tokens[2].owner_path
+    assert any(item.script_token_ids == (upper_token_id,) for item in attachments)
+    assert any(item.script_token_ids == (lower_token_id,) for item in attachments)
+    assert not any(
+        set(item.script_token_ids) == {upper_token_id, lower_token_id}
+        for item in attachments
+    )
+
+
+def test_text_marker_observations_share_one_consuming_owner(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "repeated-text-marker-observations.pdf"
+    document_pdf = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document_pdf.new_page(width=260, height=180)
+    page.insert_text((100, 45), "a", fontsize=12)
+    page.insert_text((100, 100), "b", fontsize=12)
+    page.insert_text((20, 72), "xyz", fontsize=12)
+    document_pdf.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document_pdf.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=build_page_layout_map(spatial_map)
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    tokens_by_text = {item.text: item for item in candidate_set.tokens}
+    numerator = tokens_by_text["a"]
+    denominator = tokens_by_text["b"]
+    marker = tokens_by_text["xyz"]
+    assert len(marker.source_observation_ids) > 1
+
+    claim_stage_result = run_notation_claim_stage(NotationClaimStageInput(
+        archive=archive,
+        source_index=build_source_observation_index(archive),
+        candidate_set=candidate_set,
+    ))
+    claims_by_candidate = _p3_claims_by_candidate(
+        claim_stage_result, spatial_map, candidate_set
+    )
+    assert claims_by_candidate is not None
+    grammar_candidate_ids = tuple(sorted(
+        item.candidate_id for item in candidate_set.candidates
+    ))
+    grammar_production_ids = tuple(sorted({
+        production_id for item in candidate_set.candidates
+        for production_id in item.grammar_production_ids
+    })) or ("source_backed_expression_candidate",)
+    structure = _structure(
+        kind="fraction",
+        owner_path=numerator.owner_path,
+        observation_ids=(
+            *numerator.source_observation_ids,
+            *denominator.source_observation_ids,
+            *marker.source_observation_ids,
+        ),
+        token_ids=(numerator.token_id, denominator.token_id),
+        numerator_token_ids=(numerator.token_id,),
+        denominator_token_ids=(denominator.token_id,),
+        rule_id="repeated_text_marker_ownership_fixture",
+        notation_candidate_ids=grammar_candidate_ids,
+        grammar_production_ids=grammar_production_ids,
+    )
+    hypothesis = _structure_hypotheses(
+        (structure,), spatial_map, graph, candidate_set, claims_by_candidate
+    )[0]
+    marker_references = [
+        item for item in hypothesis.marker_role_references
+        if item.source_token_id == marker.token_id
+    ]
+    assert len(marker_references) == len(marker.source_observation_ids)
+    assert all(item.geometry_evidence_id is None for item in marker_references)
+    assert hypothesis.direct_marker_token_ids == (marker.token_id,)
+
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    observations_by_id = {
+        item.observation_id: item for item in spatial_map.observations
+    }
+    owner_paths_by_observation = {
+        item.observation_id: item.owner_path
+        for item in graph.owner_attributions
+        if item.status == "attributed"
+    }
+    reports_by_id = {item.report_id: item for item in graph.enumeration_reports}
+    ownership = _validate_structure_ownership(
+        hypothesis.hypothesis_id,
+        {hypothesis.hypothesis_id: hypothesis},
+        tokens_by_id,
+        observations_by_id,
+        owner_paths_by_observation,
+        candidate_set,
+        claims_by_candidate,
+        reports_by_id,
+        (hypothesis.hypothesis_id,),
+    )
+
+    assert ownership.disposition == "valid"
+    assert set(ownership.recursive_source_token_ids) == {
+        numerator.token_id, denominator.token_id, marker.token_id,
+    }
 
 
 def test_sd06_nested_script_candidates_preserve_parent_child_lineage(
