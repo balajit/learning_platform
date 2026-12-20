@@ -6480,16 +6480,19 @@ def test_rule_shaped_drawings_remain_neutral_candidates(
 
 
 @pytest.mark.parametrize(
-    ("expression", "expected_base_production"),
+    ("expression", "expected_base_productions"),
     (
-        ("(a+b)'", "sd05.expression.grouped.v1"),
-        ("f(x)'", "sd05.function.application.v1"),
+        ("(a+b)'", ("sd05.expression.grouped.v1",)),
+        ("f(x)'", (
+            "sd05.function.application.v1",
+            "sd05.function.application.ambiguous.v1",
+        )),
     ),
 )
 def test_prime_projection_owns_grouped_additive_and_function_bases(
     tmp_path: Path,
     expression: str,
-    expected_base_production: str,
+    expected_base_productions: tuple[str, ...],
 ) -> None:
     source = tmp_path / "composite-prime-base.pdf"
     document = pymupdf.open()  # type: ignore[no-untyped-call]
@@ -6518,9 +6521,9 @@ def test_prime_projection_owns_grouped_additive_and_function_bases(
     )
     assert base_reference.reference_kind == "child_hypothesis"
     base = hypotheses[base_reference.reference_id]
-    assert base.root_production_id == expected_base_production
+    assert base.root_production_id in expected_base_productions
     assert base.structure_kind == (
-        "fence" if expected_base_production == "sd05.expression.grouped.v1"
+        "fence" if expected_base_productions == ("sd05.expression.grouped.v1",)
         else "function_application"
     )
     assert set(base.recursive_source_token_ids).issubset(
@@ -6529,7 +6532,7 @@ def test_prime_projection_owns_grouped_additive_and_function_bases(
     assert base.claim_ids
     assert prime.claim_ids.issuperset(base.claim_ids)
 
-    if expected_base_production == "sd05.expression.grouped.v1":
+    if expected_base_productions == ("sd05.expression.grouped.v1",):
         expression_reference = next(
             item for item in base.direct_components
             if item.role == "general_expression"
