@@ -543,10 +543,10 @@ STRUCTURE_KIND_SCHEMAS: Mapping[
         structure_rule_id="sd05.function.application.v1",
         allowed_component_roles=("function_name", "function_argument_list"),
         required_role_cardinality=(
-            ("function_name", 1, 1, ("token", "child_hypothesis")),
+            ("function_name", 1, 1, ("token",)),
             ("function_argument_list", 1, 1, ("child_hypothesis",)),
         ),
-        allowed_child_structure_kinds=("component_list", "prime_qualified_expression", "script_cluster", "fence", "nary_expression"),
+        allowed_child_structure_kinds=("component_list",),
         required_marker_roles=(("delimiter_open", 1, 1), ("delimiter_close", 1, 1)),
     ),
     (
@@ -556,10 +556,10 @@ STRUCTURE_KIND_SCHEMAS: Mapping[
         structure_rule_id="sd05.function.application.ambiguous.v1",
         allowed_component_roles=("function_name", "function_argument_list"),
         required_role_cardinality=(
-            ("function_name", 1, 1, ("token", "child_hypothesis")),
+            ("function_name", 1, 1, ("token",)),
             ("function_argument_list", 1, 1, ("child_hypothesis",)),
         ),
-        allowed_child_structure_kinds=("component_list", "prime_qualified_expression", "script_cluster", "fence", "nary_expression"),
+        allowed_child_structure_kinds=("component_list",),
         required_marker_roles=(("delimiter_open", 1, 1), ("delimiter_close", 1, 1)),
     ),
     (
