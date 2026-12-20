@@ -51,7 +51,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 )
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.18"
+RESOLVER_RULE_VERSION = "1.19"
 _MAX_NEUTRAL_BASE_ALTERNATIVES = 256
 _SCRIPT_RELEVANT_PRODUCTIONS = frozenset({
     production_id
@@ -416,7 +416,7 @@ class StructureKindSchema:
     required_marker_roles: tuple[tuple[str, int, int], ...]
 
 
-STRUCTURE_KIND_SCHEMA_VERSION = "notation-structure-kinds-v3"
+STRUCTURE_KIND_SCHEMA_VERSION = "notation-structure-kinds-v4"
 STRUCTURE_KIND_SCHEMAS: Mapping[
     tuple[StructureKindName, str | None, StructureOriginKind, str],
     StructureKindSchema,
