@@ -42,7 +42,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 )
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.14"
+RESOLVER_RULE_VERSION = "1.15"
 _GRAMMAR_LEXICAL_OPERAND = "sd05.lexical.operand_candidate.v1"
 _MAX_NEUTRAL_BASE_ALTERNATIVES = 256
 
@@ -1779,6 +1779,16 @@ def _neutral_script_attachment_candidates(
         explicit_marker_groups: list[tuple[str, _ScriptTokenGroup]] = []
 
         def retain_group(group: _ScriptTokenGroup) -> None:
+            # Unknown coordinates do not establish incompatibility. Known
+            # coordinate spaces, including marker evidence, must agree.
+            known_spaces = {
+                positions[source_id].coordinate_space
+                for token in (*group.script_tokens, *group.marker_tokens)
+                for source_id in token.source_observation_ids
+                if source_id in positions
+            }
+            if len(known_spaces) > 1:
+                return
             group_key = (
                 notation_owner_key(group.owner_path),
                 group.line_key[1],
@@ -2204,7 +2214,7 @@ def _neutral_script_attachment_candidates(
                     if source_id in positions
                 } | {
                     positions[source_id].coordinate_space
-                    for token in group.script_tokens
+                    for token in (*group.script_tokens, *group.marker_tokens)
                     for source_id in token.source_observation_ids
                     if source_id in positions
                 }
