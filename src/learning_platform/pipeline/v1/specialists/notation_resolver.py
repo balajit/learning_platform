@@ -1323,7 +1323,17 @@ def _grammar_script_root_hypotheses(
                NotationStructureHypothesis | None] | None:
         node_production = str(node.get("production_id", ""))
         if node_production in _COMPOSITE_BASE_PRODUCTIONS:
-            child = make_composite_base_hypothesis(candidate, node, owner_path, production_ids)
+            producer = (
+                make_grouped_expression_hypothesis
+                if node_production in {
+                    "sd05.expression.grouped.v1", "sd05.expression.grouped.bracket.v1",
+                } else make_additive_expression_hypothesis
+                if node_production in {
+                    "sd05.expression.additive.binary.v1",
+                    "sd05.expression.additive.binary.right.v1",
+                } else make_function_application_hypothesis
+            )
+            child = producer(candidate, node, owner_path, production_ids)
             if child is None:
                 return None
             role = cast("StructureComponentRole", "general_expression")
@@ -1574,9 +1584,24 @@ def _grammar_script_root_hypotheses(
             assignments = (base_reference[1],)
             base_token_ids = base_child.recursive_source_token_ids
         elif base_node.get("production_id") in _COMPOSITE_BASE_PRODUCTIONS:
-            base_child = make_composite_base_hypothesis(
-                candidate, base_node, owner_path, production_ids
-            )
+            base_production = str(base_node.get("production_id"))
+            if base_production in {
+                "sd05.expression.grouped.v1", "sd05.expression.grouped.bracket.v1",
+            }:
+                base_child = make_grouped_expression_hypothesis(
+                    candidate, base_node, owner_path, production_ids
+                )
+            elif base_production in {
+                "sd05.expression.additive.binary.v1",
+                "sd05.expression.additive.binary.right.v1",
+            }:
+                base_child = make_additive_expression_hypothesis(
+                    candidate, base_node, owner_path, production_ids
+                )
+            else:
+                base_child = make_function_application_hypothesis(
+                    candidate, base_node, owner_path, production_ids
+                )
             if base_child is None:
                 return None
             base_reference = child_reference(
