@@ -34,7 +34,7 @@ from learning_platform.pipeline.v1.specialists.notation_policy import (
 
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.11"
+RESOLVER_RULE_VERSION = "1.12"
 _GRAMMAR_LEXICAL_OPERAND = "sd05.lexical.operand_candidate.v1"
 
 StructureKind = Literal["fraction", "script_attachment"]
@@ -1238,6 +1238,12 @@ def _script_decisions(
         if edge.relationship_kind == "provider_sequence":
             provider_predecessor_by_target[edge.target_observation_id].append(edge)
 
+    investigated_token_ids = {
+        token_id
+        for candidate in candidate_set.candidates
+        for token_id in candidate.token_ids
+    }
+
     decisions: list[NotationRelationDecision] = []
     structures: list[ResolvedNotationStructure] = []
     processed_tokens: set[str] = set()
@@ -1252,9 +1258,10 @@ def _script_decisions(
             continue
         processed_tokens.add(script_token.token_id)
 
-        # Neutral geometry may retain a candidate, but it cannot emit an
-        # SD-05 relation decision without script grammar evidence.
-        if not script_candidate_ids_by_token.get(script_token.token_id):
+        # Measurement abstention requires a notation candidate covering this
+        # token, not a successful script production. Geometry alone remains
+        # neutral when no notation candidate covers the token.
+        if script_token.token_id not in investigated_token_ids:
             continue
 
         script_members = sorted(
@@ -1308,6 +1315,10 @@ def _script_decisions(
                     "reference and measurement-uncertainty bound qualify a raised/lowered decision"
                 ),
             ))
+            continue
+
+        # Qualified geometry is not sufficient to infer a semantic relation.
+        if not script_candidate_ids_by_token.get(script_token.token_id):
             continue
 
         offsets = [
