@@ -23,7 +23,10 @@ from learning_platform.models.v1.document import (
     DocumentElement,
     ElementType,
 )
-from learning_platform.models.v1.notation import NotationEnumerationReport
+from learning_platform.models.v1.notation import (
+    NotationEnumerationReport,
+    NotationOwnerReference,
+)
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     NotationEnumerationLimitError,
     ObservationCorrespondence,
@@ -66,15 +69,6 @@ _OWNER_TYPES: dict[ElementType, OwnerElementType] = {
 _AGGREGATE_OBSERVATION_KINDS = {"text_block", "text_span"}
 
 SCOPE_QUALIFICATION_VERSION = "2.3"
-
-
-class NotationOwnerReference(BaseModel):
-    """A canonical owner or explicit page-root block scope; never a guessed container."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    element_id: str = Field(min_length=1)
-    element_type: OwnerElementType
 
 
 OwnerAttributionStatus = Literal["attributed", "unattributed"]

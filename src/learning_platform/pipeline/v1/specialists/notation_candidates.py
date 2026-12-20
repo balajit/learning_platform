@@ -12,31 +12,39 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
+from learning_platform.pipeline.scientific_symbol_registry import (
+    UNIT_REGISTRY_VERSION,
+    V1_UNIT_SYMBOLS,
+)
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     PageSpatialMap,
     SpatialObservation,
+)
+from learning_platform.pipeline.v1.specialists.notation_grammar import (
+    CONVENTION_PROFILE_VERSION,
+    GRAMMAR_VERSION,
+    PARSER_VERSION,
+    GrammarResult,
+    chemical_element_symbol,
+    chemical_symbol_segments,
+    packed_parse_node_dict,
+    parse_alternative_dict,
+    parse_notation_tokens,
 )
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationOwnerReference,
     NotationRelationshipGraph,
     notation_owner_key,
 )
-from learning_platform.pipeline.scientific_symbol_registry import V1_UNIT_SYMBOLS, UNIT_REGISTRY_VERSION
-
-from learning_platform.pipeline.v1.specialists.notation_grammar import (
-    CONVENTION_PROFILE_VERSION,
-    GRAMMAR_VERSION,
-    PARSER_VERSION,
-    GrammarResult,
-    parse_alternative_dict,
-    packed_parse_node_dict,
-    parse_notation_tokens,
-    chemical_symbol_segments,
-    chemical_element_symbol,
-)
-
 
 CANDIDATE_PRODUCER = "notation_candidates"
 CANDIDATE_RULE_VERSION = "1.15"
@@ -105,6 +113,24 @@ class NotationToken(BaseModel):
     script_position_evidence_ids: tuple[str, ...] = ()
     correspondence_ids: tuple[str, ...] = ()
     script_position_measurement_status: Literal["unavailable", "unqualified", "qualified"] = "unavailable"
+
+    @property
+    def script_vertical_role(self) -> Literal["upper", "lower"] | None:
+        if not self.is_script_candidate:
+            return None
+        names = tuple(unicodedata.name(character, "") for character in self.text)
+        if names and all("SUPERSCRIPT" in name for name in names):
+            return "upper"
+        if names and all("SUBSCRIPT" in name for name in names):
+            return "lower"
+        return None
+
+    @property
+    def is_script_candidate(self) -> bool:
+        return any(
+            item.kind == "script_character_candidate"
+            for item in self.alternatives
+        )
 
     @model_validator(mode="after")
     def validate_token(self) -> NotationToken:
@@ -375,7 +401,7 @@ class NotationCandidate(BaseModel):
             token_id
             for alternative in self.parse_alternatives
             if str(alternative.get("root_node_id", "")) in partial_root_ids
-            for token_id in cast(list[str], alternative.get("token_ids", []))
+            for token_id in cast("list[str]", alternative.get("token_ids", []))
         } - complete_tokens
         all_forest_tokens = {
             token_id
@@ -418,7 +444,7 @@ class NotationCandidate(BaseModel):
             if not set(node.token_ids).issubset(self.token_ids):
                 raise ValueError("packed parse forest nodes must reference candidate source tokens")
         for alternative in self.parse_alternatives:
-            alternative_token_ids = set(cast(list[str], alternative.get("token_ids", [])))
+            alternative_token_ids = set(cast("list[str]", alternative.get("token_ids", [])))
             if not alternative_token_ids.issubset(self.token_ids):
                 raise ValueError("parse alternatives must reference candidate source tokens")
             if str(alternative.get("root_node_id", "")) not in known_forest_nodes:
@@ -1011,11 +1037,11 @@ def _forest_inventory(
         node = by_id.get(node_id)
         if node is None:
             continue
-        for alternative in cast(list[dict[str, object]], node.get("alternatives", [])):
+        for alternative in cast("list[dict[str, object]]", node.get("alternatives", [])):
             production_id = str(alternative.get("production_id", ""))
             if production_id:
                 productions.add(production_id)
-            attributes = cast(dict[str, object], alternative.get("attributes", {}))
+            attributes = cast("dict[str, object]", alternative.get("attributes", {}))
             family = attributes.get("family")
             if isinstance(family, str) and family:
                 families.add(family)
@@ -1027,7 +1053,7 @@ def _forest_inventory(
                 prerequisites.add(prerequisite)
             pending.extend(
                 str(child_id)
-                for child_id in cast(list[str], alternative.get("child_node_ids", []))
+                for child_id in cast("list[str]", alternative.get("child_node_ids", []))
             )
     return (
         tuple(sorted(productions)),
@@ -1263,7 +1289,7 @@ def build_notation_candidate_set(
             grammar_production_ids, family_labels, forest_prerequisites = _forest_inventory(
                 parse_forest_nodes, (complete_root_node_id,)
             )
-            grammar_evidence_set = set(cast(list[str], complete_root.get("token_ids", [])))
+            grammar_evidence_set = set(cast("list[str]", complete_root.get("token_ids", [])))
         else:
             if root_node_ids:
                 grammar_production_ids, family_labels, forest_prerequisites = _forest_inventory(
@@ -1294,12 +1320,12 @@ def build_notation_candidate_set(
             token_id
             for alternative in parse_alternatives
             if str(alternative.get("root_node_id", "")) in partial_root_id_set
-            for token_id in cast(list[str], alternative.get("token_ids", []))
+            for token_id in cast("list[str]", alternative.get("token_ids", []))
         } - grammar_evidence_ids
         all_forest_token_ids = {
             token_id
             for node in parse_forest_nodes
-            for token_id in cast(list[str], node.get("token_ids", []))
+            for token_id in cast("list[str]", node.get("token_ids", []))
         }
         forest_only_token_ids = all_forest_token_ids - grammar_evidence_ids - partial_token_ids
         grammar_partial_token_ids = tuple(
@@ -1326,7 +1352,7 @@ def build_notation_candidate_set(
         })))
         has_structural_prerequisite = bool(structural_prerequisites)
         parse_spans = {
-            frozenset(cast(list[str], item["token_ids"]))
+            frozenset(cast("list[str]", item["token_ids"]))
             for item in parse_alternatives
             if complete_root_node_id is not None
             and item.get("root_node_id") == complete_root_node_id
@@ -1374,7 +1400,7 @@ def build_notation_candidate_set(
                 complete_root_node_id is not None
                 and alternative.get("root_node_id") == complete_root_node_id
             ):
-                span = frozenset(cast(list[str], alternative["token_ids"]))
+                span = frozenset(cast("list[str]", alternative["token_ids"]))
                 complete_signatures_by_span[span].add(
                     parse_tree_signature(alternative.get("root"))
                 )

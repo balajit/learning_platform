@@ -64,7 +64,7 @@ from learning_platform.pipeline.v1.specialists.notation_resolver import (
 )
 
 RECONSTRUCTION_PRODUCER = "notation_joint_reconstruction"
-RECONSTRUCTION_RULE_VERSION = "1.7"
+RECONSTRUCTION_RULE_VERSION = "1.8"
 MAX_GEOMETRY_SEEDED_PARSE_REQUESTS = 128
 MAX_GEOMETRY_SEEDED_PARSE_TOKENS = 64
 MAX_JOINT_GRAPH_NODES = 4096
@@ -417,10 +417,7 @@ def _node_tree(
 def _script_token_ids(tokens: Sequence[NotationToken]) -> tuple[str, ...]:
     return tuple(
         item.token_id for item in tokens
-        if any(
-            alternative.kind == "script_character_candidate"
-            for alternative in item.alternatives
-        )
+        if item.is_script_candidate
     )
 
 
@@ -820,7 +817,25 @@ def _build_joint_graph(
     unprocessed_candidate_ids: Sequence[str],
 ) -> NotationJointGraph:
     candidate_token_ids = set(candidate.token_ids)
-    token_by_id = {item.token_id: item for item in candidate_tokens}
+    all_tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    for structure in resolution_result.structures:
+        if _owner_key(structure.owner_path) == _owner_key(candidate.owner_path):
+            candidate_token_ids.update(structure.component_token_ids)
+    for hypothesis in resolution_result.structure_hypotheses:
+        if (
+            _owner_key(hypothesis.owner_path) == _owner_key(candidate.owner_path)
+            and all(
+                token_id in all_tokens_by_id
+                and all_tokens_by_id[token_id].owner_path == candidate.owner_path
+                for token_id in hypothesis.recursive_source_token_ids
+            )
+        ):
+            candidate_token_ids.update(hypothesis.recursive_source_token_ids)
+    candidate_graph_tokens = tuple(
+        item for item in candidate_set.tokens
+        if item.token_id in candidate_token_ids
+    )
+    token_by_id = {item.token_id: item for item in candidate_graph_tokens}
     observation_to_token_ids: dict[str, list[str]] = {}
     for token in candidate_set.tokens:
         for observation_id in token.source_observation_ids:
@@ -905,7 +920,8 @@ def _build_joint_graph(
     def add_node(
         *,
         kind: Literal[
-            "source_token", "grammar_root", "geometry_candidate", "resolved_structure"
+            "source_token", "grammar_root", "geometry_candidate", "resolved_structure",
+            "structure_hypothesis",
         ],
         identity: Mapping[str, object],
         source_token_ids: Sequence[str],
@@ -978,6 +994,13 @@ def _build_joint_graph(
             "geometry_parse_overlap",
             "geometry_structure_resolution",
             "structure_grammar_compatibility",
+            "direct_component_role",
+            "recursive_containment",
+            "marker_attachment",
+            "policy_adjudication",
+            "semantic_support",
+            "operator_scope",
+            "enumeration_frontier",
         ],
         disposition: Literal["satisfied", "unknown", "violated"],
         evidence_ids: Sequence[str],
@@ -1004,7 +1027,7 @@ def _build_joint_graph(
         )
 
     token_node_ids: dict[str, str] = {}
-    for token in candidate_tokens:
+    for token in candidate_graph_tokens:
         token_node_ids[token.token_id] = add_node(
             kind="source_token",
             identity={"token_id": token.token_id},
@@ -1241,6 +1264,148 @@ def _build_joint_graph(
             structure,
         )
 
+    structure_hypotheses = tuple(
+        item for item in resolution_result.structure_hypotheses
+        if (
+            _owner_key(item.owner_path) == _owner_key(candidate.owner_path)
+            and set(item.recursive_source_token_ids).issubset(candidate_token_ids)
+        )
+    )
+    structure_hypothesis_node_ids: dict[str, str] = {}
+    for hypothesis in structure_hypotheses:
+        node_id = add_node(
+            kind="structure_hypothesis",
+            identity={
+                "hypothesis_id": hypothesis.hypothesis_id,
+                "hypothesis": hypothesis.model_dump(mode="json"),
+            },
+            source_token_ids=hypothesis.recursive_source_token_ids,
+            source_observation_ids=hypothesis.source_observation_ids,
+            status=hypothesis.disposition,
+            geometry_kind=hypothesis.structure_kind,
+            role="structure_hypothesis",
+            evidence_ids=(
+                hypothesis.hypothesis_id,
+                *hypothesis.claim_ids,
+                *hypothesis.evidence_edge_ids,
+                *hypothesis.grammar_production_ids,
+                *hypothesis.enumeration_report_ids,
+            ),
+            coordinate_space=hypothesis.coordinate_space,
+        )
+        structure_hypothesis_node_ids[hypothesis.hypothesis_id] = node_id
+
+    hypotheses_by_id = {item.hypothesis_id: item for item in structure_hypotheses}
+    marker_node_ids: dict[tuple[str, str], str] = {}
+    for hypothesis in structure_hypotheses:
+        source_node_id = structure_hypothesis_node_ids[hypothesis.hypothesis_id]
+        for component in hypothesis.direct_components:
+            target_node_id = (
+                token_node_ids.get(component.reference_id)
+                if component.reference_kind == "token"
+                else structure_hypothesis_node_ids.get(component.reference_id)
+            )
+            if target_node_id is None:
+                continue
+            assignment_ids = tuple(
+                assignment.assignment_id
+                for assignment in hypothesis.role_assignments
+                if assignment.component_id == component.reference_id
+                and assignment.component_kind == component.reference_kind
+                and assignment.role == component.role
+                and assignment.ordinal == component.ordinal
+                and assignment.disposition == "accepted"
+            )
+            add_edge(
+                source_node_id,
+                target_node_id,
+                "direct_component_role",
+                "satisfied",
+                (
+                    hypothesis.hypothesis_id,
+                    component.reference_id,
+                    *assignment_ids,
+                ),
+                f"directly owns role={component.role}, ordinal={component.ordinal}",
+            )
+
+        pending = [
+            item.reference_id for item in hypothesis.direct_components
+            if item.reference_kind == "child_hypothesis"
+        ]
+        descendants: set[str] = set()
+        while pending:
+            child_id = pending.pop()
+            if child_id in descendants or child_id == hypothesis.hypothesis_id:
+                continue
+            child = hypotheses_by_id.get(child_id)
+            if child is None:
+                continue
+            descendants.add(child_id)
+            pending.extend(
+                item.reference_id for item in child.direct_components
+                if item.reference_kind == "child_hypothesis"
+            )
+        for descendant_id in sorted(descendants):
+            target_node_id = structure_hypothesis_node_ids.get(descendant_id)
+            if target_node_id is None:
+                continue
+            add_edge(
+                source_node_id,
+                target_node_id,
+                "recursive_containment",
+                "satisfied",
+                (hypothesis.hypothesis_id, descendant_id),
+                "derived descendant relation; direct ownership remains on component-role edges",
+            )
+
+        for marker in hypothesis.marker_role_references:
+            if marker.source_token_id is not None:
+                target_node_id = token_node_ids.get(marker.source_token_id)
+            else:
+                marker_key = (marker.source_observation_id, marker.role)
+                target_node_id = marker_node_ids.get(marker_key)
+                if target_node_id is None:
+                    observation = observation_by_id.get(marker.source_observation_id)
+                    target_node_id = add_node(
+                        kind="geometry_candidate",
+                        identity={
+                            "marker_observation_id": marker.source_observation_id,
+                            "marker_role": marker.role,
+                            "geometry_evidence_id": marker.geometry_evidence_id,
+                        },
+                        source_token_ids=(),
+                        source_observation_ids=(marker.source_observation_id,),
+                        status=(
+                            "candidate" if observation is not None
+                            else "unresolved"
+                        ),
+                        geometry_kind=f"marker:{marker.role}",
+                        role=marker.role,
+                        evidence_ids=(
+                            marker.source_observation_id,
+                            *((marker.geometry_evidence_id,)
+                              if marker.geometry_evidence_id else ()),
+                        ),
+                        coordinate_space=marker.coordinate_space,
+                    )
+                    marker_node_ids[marker_key] = target_node_id
+            if target_node_id is not None:
+                add_edge(
+                    source_node_id,
+                    target_node_id,
+                    "marker_attachment",
+                    "satisfied" if marker.consuming else "unknown",
+                    (
+                        marker.source_observation_id,
+                        *((marker.source_token_id,)
+                          if marker.source_token_id else ()),
+                        *((marker.geometry_evidence_id,)
+                          if marker.geometry_evidence_id else ()),
+                    ),
+                    f"marker role={marker.role}; consuming={marker.consuming}",
+                )
+
     for decision in resolution_result.decisions:
         if _owner_key(decision.owner_path) != _owner_key(candidate.owner_path):
             continue
@@ -1345,6 +1510,46 @@ def _build_joint_graph(
                     "satisfied",
                     (candidate_id, str(token_id)),
                     "the geometry candidate explicitly references this source token",
+                )
+
+    script_reports_by_id = {
+        item.report_id: item for item in resolution_result.enumeration_reports
+    }
+    for attachment in resolution_result.script_attachment_candidates:
+        if (
+            _owner_key(attachment.owner_path) != _owner_key(candidate.owner_path)
+            or not set(attachment.script_token_ids).issubset(candidate_token_ids)
+        ):
+            continue
+        source_geometry_nodes = tuple(
+            node_id for node_id, candidate_id in geometry_node_to_candidate_id.items()
+            if candidate_id == attachment.candidate_id
+        )
+        for report_id in attachment.enumeration_report_ids:
+            report = script_reports_by_id.get(report_id)
+            if report is None or report.complete:
+                continue
+            frontier_node_id = add_node(
+                kind="geometry_candidate",
+                identity={
+                    "report_id": report.report_id,
+                    "next_unprocessed_candidate_key": report.next_unprocessed_candidate_key,
+                },
+                source_token_ids=attachment.script_token_ids,
+                source_observation_ids=attachment.script_observation_ids,
+                status="resource_limit_exceeded",
+                geometry_kind="enumeration_frontier",
+                role=report.producer_id,
+                evidence_ids=(report.report_id,),
+            )
+            for source_node_id in source_geometry_nodes:
+                add_edge(
+                    source_node_id,
+                    frontier_node_id,
+                    "enumeration_frontier",
+                    "unknown",
+                    (report.report_id,),
+                    "script base enumeration retained a prefix and an exact unprocessed frontier",
                 )
 
     represented_geometry_candidate_ids = set(geometry_node_to_candidate_id.values())
@@ -1509,7 +1714,7 @@ def _build_joint_graph(
                 (
                     "accepted geometry structure and grammar production share exact source scope"
                     if disposition == "satisfied"
-                    else "accepted geometry structure is retained as an alternative without a matching grammar root",
+                    else "accepted geometry structure is retained as an alternative without a matching grammar root"
                 ),
             )
 
@@ -1534,7 +1739,7 @@ def _build_joint_graph(
         "source_index_sha256": candidate_set.source_index_sha256,
         "page_number": candidate_set.page_number,
         "owner_path": [item.model_dump(mode="json") for item in owner_path],
-        "source_token_ids": list(candidate.token_ids),
+        "source_token_ids": sorted(candidate_token_ids),
         "nodes": [item.model_dump(mode="json") for item in nodes],
         "edges": [item.model_dump(mode="json") for item in edge_tuple],
         "unprocessed_candidate_ids": list(unprocessed_tuple),
@@ -1547,7 +1752,7 @@ def _build_joint_graph(
         source_index_sha256=candidate_set.source_index_sha256,
         page_number=candidate_set.page_number,
         owner_path=owner_path,
-        source_token_ids=candidate.token_ids,
+        source_token_ids=tuple(sorted(candidate_token_ids)),
         nodes=nodes,
         edges=edge_tuple,
         unprocessed_candidate_ids=unprocessed_tuple,

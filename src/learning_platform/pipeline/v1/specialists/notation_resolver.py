@@ -5,24 +5,26 @@ import hashlib
 import json
 import math
 from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from learning_platform.models.v1.notation import (
+    CandidateClaimCoverage,
+    NotationEnumerationReport,
+    NotationMarkerRoleReference,
+)
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
     NotationCandidateSet,
     NotationToken,
 )
+from learning_platform.pipeline.v1.specialists.notation_claims import NotationClaimStageResult
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     PageSpatialMap,
     SpatialObservation,
-)
-from learning_platform.pipeline.v1.specialists.notation_relationships import (
-    NotationOwnerReference,
-    NotationRelationshipCandidate,
-    NotationRelationshipGraph,
-    require_global_resolution_scope,
-    notation_owner_key,
 )
 from learning_platform.pipeline.v1.specialists.notation_policy import (
     EffectiveMathPolicy,
@@ -31,11 +33,18 @@ from learning_platform.pipeline.v1.specialists.notation_policy import (
     ThresholdAdjudicationRecord,
     resolve_effective_math_policy,
 )
-
+from learning_platform.pipeline.v1.specialists.notation_relationships import (
+    NotationOwnerReference,
+    NotationRelationshipCandidate,
+    NotationRelationshipGraph,
+    notation_owner_key,
+    require_global_resolution_scope,
+)
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.12"
+RESOLVER_RULE_VERSION = "1.13"
 _GRAMMAR_LEXICAL_OPERAND = "sd05.lexical.operand_candidate.v1"
+_MAX_NEUTRAL_BASE_ALTERNATIVES = 256
 
 StructureKind = Literal["fraction", "script_attachment"]
 DecisionKind = Literal["fraction", "script_attachment", "unsupported_pattern"]
@@ -155,6 +164,7 @@ class NeutralScriptBaseCandidate(BaseModel):
     token_ids: tuple[str, ...] = Field(min_length=1)
     source_observation_ids: tuple[str, ...] = Field(min_length=1)
     candidate_edge_ids: tuple[str, ...] = Field(min_length=1)
+    source_order_relation: Literal["before_script", "after_script"] = "before_script"
     relative_position: Literal["raised", "lowered"] | None = None
     parent_attachment_candidate_ids: tuple[str, ...] = ()
     measurements: dict[str, float] = Field(default_factory=dict)
@@ -173,8 +183,6 @@ class NeutralScriptBaseCandidate(BaseModel):
             raise ValueError("nested script parent candidate references must be unique")
         if any(len(item) != 64 for item in self.parent_attachment_candidate_ids):
             raise ValueError("nested script parent candidate references must be SHA-256 identities")
-        if self.parent_attachment_candidate_ids and self.relative_position is None:
-            raise ValueError("nested script bases require a measured relative position")
         if not all(math.isfinite(value) for value in self.measurements.values()):
             raise ValueError("neutral script base measurements must be finite")
         return self
@@ -189,13 +197,22 @@ class NeutralScriptAttachmentCandidate(BaseModel):
     owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
     script_token_ids: tuple[str, ...] = Field(min_length=1)
     script_observation_ids: tuple[str, ...] = Field(min_length=1)
+    script_marker_token_ids: tuple[str, ...] = ()
     position: Literal["raised", "lowered"] | None = None
+    vertical_role: Literal["upper", "lower"] | None = None
+    vertical_role_basis: Literal[
+        "explicit_marker", "unicode_script", "geometry_only", "unresolved",
+    ] = "unresolved"
+    script_slot_kind: Literal["single", "paired", "unresolved"] = "single"
     coordinate_space: str | None = None
     writing_direction: tuple[float, float] | None = None
     writing_mode: int | None = None
     disposition: Literal["candidate", "ambiguous", "unresolved"]
     measurement_status: Literal["unqualified"] = "unqualified"
-    base_candidates: tuple[NeutralScriptBaseCandidate, ...] = ()
+    base_candidates: tuple[NeutralScriptBaseCandidate, ...] = Field(
+        default=(), max_length=_MAX_NEUTRAL_BASE_ALTERNATIVES
+    )
+    enumeration_report_ids: tuple[str, ...] = ()
     rule_id: str = Field(min_length=1)
     reason: str = Field(min_length=1)
 
@@ -205,8 +222,25 @@ class NeutralScriptAttachmentCandidate(BaseModel):
             raise ValueError("neutral script token references must be unique")
         if len(set(self.script_observation_ids)) != len(self.script_observation_ids):
             raise ValueError("neutral script observation references must be unique")
-        if self.position is None and self.disposition != "unresolved":
-            raise ValueError("neutral script candidates without measured position must remain unresolved")
+        if len(set(self.script_marker_token_ids)) != len(self.script_marker_token_ids):
+            raise ValueError("neutral script marker references must be unique")
+        if len(set(self.enumeration_report_ids)) != len(self.enumeration_report_ids):
+            raise ValueError("neutral script enumeration report references must be unique")
+        if tuple(sorted(self.enumeration_report_ids)) != self.enumeration_report_ids:
+            raise ValueError("neutral script enumeration report references must be sorted")
+        if any(len(item) != 64 for item in self.enumeration_report_ids):
+            raise ValueError("neutral script enumeration report references must be SHA-256 identities")
+        if self.vertical_role_basis in {"explicit_marker", "unicode_script"}:
+            if self.vertical_role is None:
+                raise ValueError("exact lexical script evidence requires its vertical role")
+            if self.vertical_role_basis == "explicit_marker" and not self.script_marker_token_ids:
+                raise ValueError("explicit script roles require their exact marker token IDs")
+        elif self.vertical_role is not None:
+            raise ValueError("unqualified geometric evidence cannot assign a vertical role")
+        if self.script_slot_kind == "paired" and not (
+            len(self.script_token_ids) > 1 or len(self.script_marker_token_ids) > 1
+        ):
+            raise ValueError("paired script slots require multiple source-backed operands or markers")
         if self.position is not None and (
             self.coordinate_space is None or self.writing_direction is None
         ):
@@ -226,8 +260,6 @@ class NeutralScriptAttachmentCandidate(BaseModel):
             raise ValueError("a singular neutral script candidate requires exactly one base alternative")
         if self.disposition == "ambiguous" and len(self.base_candidates) < 2:
             raise ValueError("an ambiguous neutral script candidate requires multiple base alternatives")
-        if self.disposition == "unresolved" and self.base_candidates:
-            raise ValueError("unresolved neutral script candidates cannot select base alternatives")
         return self
 
 
@@ -245,6 +277,9 @@ class NotationResolutionResult(BaseModel):
     structures: tuple[ResolvedNotationStructure, ...] = ()
     decisions: tuple[NotationRelationDecision, ...] = ()
     script_attachment_candidates: tuple[NeutralScriptAttachmentCandidate, ...] = ()
+    enumeration_reports: tuple[NotationEnumerationReport, ...] = ()
+    structure_hypotheses: tuple[NotationStructureHypothesis, ...] = ()
+    ownership_validations: tuple[StructureOwnershipValidationResult, ...] = ()
     policy_context_digest: str = Field(min_length=64, max_length=64)
     policy_manifest_sha256: str = Field(min_length=64, max_length=64)
     effective_policy_digests: tuple[str, ...] = ()
@@ -257,6 +292,9 @@ class NotationResolutionResult(BaseModel):
         decision_ids = [item.decision_id for item in self.decisions]
         structure_ids = [item.structure_id for item in self.structures]
         attachment_ids = [item.candidate_id for item in self.script_attachment_candidates]
+        report_ids = [item.report_id for item in self.enumeration_reports]
+        hypothesis_ids = [item.hypothesis_id for item in self.structure_hypotheses]
+        validation_ids = [item.hypothesis_id for item in self.ownership_validations]
         if len(set(self.effective_policy_digests)) != len(self.effective_policy_digests):
             raise ValueError("effective policy digests must be unique")
         if any(len(item) != 64 for item in self.effective_policy_digests):
@@ -268,6 +306,46 @@ class NotationResolutionResult(BaseModel):
             raise ValueError("policy adjudication references an unknown effective policy")
         if len(attachment_ids) != len(set(attachment_ids)):
             raise ValueError("notation resolution contains duplicate neutral attachment candidate identities")
+        if len(report_ids) != len(set(report_ids)):
+            raise ValueError("notation resolution contains duplicate enumeration report identities")
+        if tuple(sorted(self.enumeration_reports, key=lambda item: item.report_id)) != self.enumeration_reports:
+            raise ValueError("notation resolution enumeration reports must be sorted")
+        reports_by_id = {item.report_id: item for item in self.enumeration_reports}
+        for candidate in self.script_attachment_candidates:
+            if any(item not in reports_by_id for item in candidate.enumeration_report_ids):
+                raise ValueError("neutral script candidate references an unknown enumeration report")
+            if any(
+                not reports_by_id[item].complete
+                for item in candidate.enumeration_report_ids
+            ) and candidate.disposition != "unresolved":
+                raise ValueError("incomplete script candidate enumeration cannot be resolved")
+            if candidate.enumeration_report_ids:
+                if any(
+                    reports_by_id[item].emitted_candidate_ids
+                    != tuple(base.candidate_id for base in candidate.base_candidates)
+                    for item in candidate.enumeration_report_ids
+                ):
+                    raise ValueError("script enumeration reports must exactly match retained base alternatives")
+        if len(hypothesis_ids) != len(set(hypothesis_ids)):
+            raise ValueError("notation resolution contains duplicate structure hypotheses")
+        if len(validation_ids) != len(set(validation_ids)):
+            raise ValueError("notation resolution contains duplicate ownership validation results")
+        if set(validation_ids) != set(hypothesis_ids):
+            raise ValueError("every structure hypothesis requires exactly one ownership validation")
+        validations_by_id = {item.hypothesis_id: item for item in self.ownership_validations}
+        hypotheses_by_projection_id = {
+            item.projected_structure_id: item
+            for item in self.structure_hypotheses
+            if item.projected_structure_id is not None
+        }
+        if any(
+            structure.structure_id not in hypotheses_by_projection_id
+            or validations_by_id[
+                hypotheses_by_projection_id[structure.structure_id].hypothesis_id
+            ].disposition != "valid"
+            for structure in self.structures
+        ):
+            raise ValueError("accepted structure projections require valid ownership")
         if len(decision_ids) != len(set(decision_ids)):
             raise ValueError("notation resolution contains duplicate decision identities")
         if len(structure_ids) != len(set(structure_ids)):
@@ -281,11 +359,1094 @@ class NotationResolutionResult(BaseModel):
         return self
 
 
+StructureComponentRole = Literal[
+    "fraction_numerator",
+    "fraction_denominator",
+    "script_base",
+    "script_operand",
+]
+StructureKindName = Literal["fraction", "script_cluster"]
+StructureOriginKind = Literal["grammar_root", "source_synthesis"]
+ComponentReferenceKind = Literal["token", "child_hypothesis"]
+AssignmentComponentKind = Literal["token", "child_hypothesis", "marker_bundle"]
+OwnershipDisposition = Literal["valid", "invalid", "incomplete"]
+OwnershipViolationCode = Literal[
+    "schema_mismatch",
+    "role_cardinality_violation",
+    "disallowed_child_kind",
+    "duplicate_direct_reference",
+    "duplicate_direct_token_owner",
+    "multiple_child_parents",
+    "leaf_overlap",
+    "owner_mismatch",
+    "coordinate_mismatch",
+    "claim_coverage_incomplete",
+    "active_cycle",
+    "missing_child",
+    "enumeration_incomplete",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class StructureKindSchema:
+    structure_kind: StructureKindName
+    origin_kind: StructureOriginKind
+    structure_rule_id: str
+    allowed_component_roles: tuple[StructureComponentRole, ...]
+    required_role_cardinality: tuple[
+        tuple[StructureComponentRole, int, int, tuple[ComponentReferenceKind, ...]], ...
+    ]
+    allowed_child_structure_kinds: tuple[StructureKindName, ...]
+    required_marker_roles: tuple[tuple[str, int, int], ...]
+
+
+STRUCTURE_KIND_SCHEMA_VERSION = "notation-structure-kinds-v1"
+STRUCTURE_KIND_SCHEMAS: Mapping[
+    tuple[StructureKindName, str | None, StructureOriginKind, str],
+    StructureKindSchema,
+] = MappingProxyType({
+    (
+        "fraction", None, "source_synthesis",
+        "m2.fraction.geometry_hypothesis.v1",
+    ): StructureKindSchema(
+        structure_kind="fraction",
+        origin_kind="source_synthesis",
+        structure_rule_id="m2.fraction.geometry_hypothesis.v1",
+        allowed_component_roles=("fraction_numerator", "fraction_denominator"),
+        required_role_cardinality=(
+            ("fraction_numerator", 1, 1, ("token", "child_hypothesis")),
+            ("fraction_denominator", 1, 1, ("token", "child_hypothesis")),
+        ),
+        allowed_child_structure_kinds=("fraction", "script_cluster"),
+        required_marker_roles=(("fraction_bar", 1, 1),),
+    ),
+    (
+        "script_cluster", None, "source_synthesis",
+        "m2.script.attachment_hypothesis.v1",
+    ): StructureKindSchema(
+        structure_kind="script_cluster",
+        origin_kind="source_synthesis",
+        structure_rule_id="m2.script.attachment_hypothesis.v1",
+        allowed_component_roles=("script_base", "script_operand"),
+        required_role_cardinality=(
+            ("script_base", 1, 1, ("token", "child_hypothesis")),
+            ("script_operand", 1, 64, ("token", "child_hypothesis")),
+        ),
+        allowed_child_structure_kinds=("fraction", "script_cluster"),
+        required_marker_roles=(
+            ("script_upper_marker", 0, 64),
+            ("script_lower_marker", 0, 64),
+            ("prescript_anchor_open", 0, 1),
+            ("prescript_anchor_close", 0, 1),
+        ),
+    ),
+})
+
+
+class NotationDirectComponentReference(BaseModel):
+    """Authoritative direct consuming ownership of one token or child hypothesis."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    role: StructureComponentRole
+    ordinal: int | None = Field(default=None, ge=0)
+    reference_kind: ComponentReferenceKind
+    reference_id: str = Field(min_length=1)
+    source_token_ids: tuple[str, ...] = ()
+    source_observation_ids: tuple[str, ...] = ()
+    claim_coverage: tuple[CandidateClaimCoverage, ...] = ()
+    consuming: Literal[True] = True
+
+    @model_validator(mode="after")
+    def validate_direct_reference(self) -> NotationDirectComponentReference:
+        if self.reference_kind == "token":
+            if (
+                len(self.reference_id) != 64
+                or self.source_token_ids != (self.reference_id,)
+                or not self.source_observation_ids
+            ):
+                raise ValueError("direct token references require exact token and observation lineage")
+        elif self.source_token_ids or self.source_observation_ids or self.claim_coverage:
+            raise ValueError("direct child references cannot copy descendant token or claim coverage")
+        if len(set(self.source_observation_ids)) != len(self.source_observation_ids):
+            raise ValueError("direct component source observations must be unique")
+        coverage_keys = [(item.candidate_id, item.claim_id) for item in self.claim_coverage]
+        if len(coverage_keys) != len(set(coverage_keys)):
+            raise ValueError("direct component claim coverage references must be unique")
+        return self
+
+
+class NotationComponentRoleAssignment(BaseModel):
+    """A candidate/adjudication assignment; only accepted assignments consume."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    assignment_id: str = Field(min_length=64, max_length=64)
+    component_id: str = Field(min_length=1)
+    component_kind: AssignmentComponentKind
+    role: StructureComponentRole
+    ordinal: int | None = Field(default=None, ge=0)
+    disposition: Literal["accepted", "ambiguous", "unresolved", "rejected"]
+    evidence_edge_ids: tuple[str, ...] = ()
+    measurement_ids: tuple[str, ...] = ()
+    threshold_adjudication_ids: tuple[str, ...] = ()
+    reason_codes: tuple[str, ...] = ()
+    policy_digest: str | None = Field(default=None, min_length=64, max_length=64)
+
+    @model_validator(mode="after")
+    def validate_assignment(self) -> NotationComponentRoleAssignment:
+        if len(set(self.evidence_edge_ids)) != len(self.evidence_edge_ids):
+            raise ValueError("component assignment evidence edges must be unique")
+        if tuple(sorted(set(self.reason_codes))) != self.reason_codes:
+            raise ValueError("component assignment reason codes must be unique and sorted")
+        return self
+
+
+class NotationStructureHypothesis(BaseModel):
+    """Typed structure alternative with authoritative direct ownership records."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    hypothesis_id: str = Field(min_length=64, max_length=64)
+    projected_structure_id: str | None = Field(default=None, min_length=64, max_length=64)
+    structure_kind: StructureKindName
+    completeness: Literal["complete", "partial"] = "complete"
+    missing_role_reason_codes: tuple[str, ...] = ()
+    origin_kind: StructureOriginKind
+    root_production_id: str | None = None
+    grammar_root_node_id: str | None = None
+    synthesis_rule_id: str | None = None
+    structure_kind_schema_version: str = STRUCTURE_KIND_SCHEMA_VERSION
+    structure_family_id: str
+    archive_id: str = Field(min_length=64, max_length=64)
+    source_index_sha256: str = Field(min_length=64, max_length=64)
+    page_number: int = Field(ge=1)
+    coordinate_space: str | None = None
+    owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
+    direct_components: tuple[NotationDirectComponentReference, ...] = ()
+    role_assignments: tuple[NotationComponentRoleAssignment, ...] = ()
+    marker_role_references: tuple[NotationMarkerRoleReference, ...] = ()
+    marker_observation_ids: tuple[str, ...] = ()
+    direct_operand_token_ids: tuple[str, ...] = ()
+    direct_marker_token_ids: tuple[str, ...] = ()
+    recursive_source_token_ids: tuple[str, ...] = ()
+    source_observation_ids: tuple[str, ...] = ()
+    claim_ids: tuple[str, ...] = ()
+    evidence_edge_ids: tuple[str, ...] = ()
+    grammar_candidate_ids: tuple[str, ...] = ()
+    grammar_production_ids: tuple[str, ...] = ()
+    enumeration_report_ids: tuple[str, ...] = ()
+    disposition: Literal[
+        "candidate", "accepted", "rejected", "ambiguous", "unresolved", "unsupported",
+    ] = "candidate"
+    reason_codes: tuple[str, ...] = ()
+    rule_version: str = RESOLVER_RULE_VERSION
+
+    def identity_payload(self) -> dict[str, object]:
+        return {
+            key: value for key, value in self.model_dump(mode="json").items()
+            if key != "hypothesis_id"
+        }
+
+    @model_validator(mode="after")
+    def validate_hypothesis(self) -> NotationStructureHypothesis:
+        if self.structure_kind_schema_version != STRUCTURE_KIND_SCHEMA_VERSION:
+            raise ValueError("structure hypothesis uses an unknown schema registry version")
+        if self.origin_kind == "grammar_root":
+            if not self.root_production_id or not self.grammar_root_node_id or self.synthesis_rule_id:
+                raise ValueError("grammar-root hypotheses require exact grammar identities only")
+        elif self.root_production_id or self.grammar_root_node_id or not self.synthesis_rule_id:
+            raise ValueError("source-synthesis hypotheses require one registered synthesis rule")
+        if self.completeness == "complete" and self.missing_role_reason_codes:
+            raise ValueError("complete structure hypotheses cannot have missing-role reasons")
+        if tuple(sorted(set(self.missing_role_reason_codes))) != self.missing_role_reason_codes:
+            raise ValueError("missing-role reason codes must be unique and sorted")
+        expected_direct_tokens = tuple(
+            token_id for item in self.direct_components
+            if item.reference_kind == "token"
+            for token_id in item.source_token_ids
+        )
+        if self.direct_operand_token_ids != expected_direct_tokens:
+            raise ValueError("direct operand tokens must be the ordered direct-token projection")
+        expected_marker_tokens = tuple(
+            item.source_token_id for item in self.marker_role_references
+            if item.consuming and item.source_token_id is not None
+        )
+        if self.direct_marker_token_ids != expected_marker_tokens:
+            raise ValueError("direct marker tokens must be the ordered consuming-marker projection")
+        expected_marker_observations = tuple(sorted({
+            item.source_observation_id for item in self.marker_role_references
+        }))
+        if self.marker_observation_ids != expected_marker_observations:
+            raise ValueError("marker observations must be the sorted marker-reference projection")
+        if len(set(self.source_observation_ids)) != len(self.source_observation_ids):
+            raise ValueError("structure source observations must be unique")
+        if tuple(sorted(set(self.claim_ids))) != self.claim_ids:
+            raise ValueError("structure claim IDs must be unique and sorted")
+        if len(set(self.enumeration_report_ids)) != len(self.enumeration_report_ids):
+            raise ValueError("structure enumeration reports must be unique")
+        if tuple(sorted(self.enumeration_report_ids)) != self.enumeration_report_ids:
+            raise ValueError("structure enumeration reports must be sorted")
+        if _digest(self.identity_payload()) != self.hypothesis_id:
+            raise ValueError("structure hypothesis identity does not match its contents")
+        return self
+
+
+class StructureOwnershipViolation(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    code: OwnershipViolationCode
+    hypothesis_id: str = Field(min_length=64, max_length=64)
+    component_role: StructureComponentRole | None = None
+    reference_id: str | None = None
+    related_hypothesis_id: str | None = Field(default=None, min_length=64, max_length=64)
+
+
+class StructureOwnershipValidationResult(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    hypothesis_id: str = Field(min_length=64, max_length=64)
+    disposition: OwnershipDisposition
+    recursive_source_token_ids: tuple[str, ...] = ()
+    violations: tuple[StructureOwnershipViolation, ...] = ()
+    reason_codes: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_ownership_result(self) -> StructureOwnershipValidationResult:
+        if tuple(sorted(set(self.reason_codes))) != self.reason_codes:
+            raise ValueError("ownership reason codes must be unique and sorted")
+        if tuple(sorted(
+            self.violations,
+            key=lambda item: (
+                item.code, item.component_role or "", item.reference_id or "",
+                item.related_hypothesis_id or "",
+            ),
+        )) != self.violations:
+            raise ValueError("ownership violations must be deterministically sorted")
+        if self.disposition == "valid" and (self.violations or self.reason_codes):
+            raise ValueError("valid ownership cannot retain violations or reasons")
+        if self.disposition == "invalid" and not self.violations:
+            raise ValueError("invalid ownership requires at least one violation")
+        if self.disposition == "incomplete" and not self.reason_codes:
+            raise ValueError("incomplete ownership requires an explicit reason")
+        return self
+
+
+NotationResolutionResult.model_rebuild()
+
+
 def _digest(payload: object) -> str:
     encoded = json.dumps(
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+def _jsonable(value: object) -> object:
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="json")
+    if isinstance(value, Mapping):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_jsonable(item) for item in value]
+    return value
+
+
+def _p3_claims_by_candidate(
+    claim_stage_result: NotationClaimStageResult | None,
+    spatial_map: PageSpatialMap,
+    candidate_set: NotationCandidateSet,
+) -> dict[str, object] | None:
+    if claim_stage_result is None:
+        return None
+    if (
+        claim_stage_result.archive_id != spatial_map.archive_id
+        or claim_stage_result.source_index_sha256 != spatial_map.source_index_sha256
+        or claim_stage_result.page_number != spatial_map.page_number
+        or claim_stage_result.candidate_set_id != candidate_set.candidate_set_id
+    ):
+        raise ValueError("P3 notation claim result does not match resolver archive, page or candidate set")
+    candidates_by_id = {item.candidate_id: item for item in candidate_set.candidates}
+    claims_by_candidate: dict[str, object] = {}
+    for claim in claim_stage_result.claim_set.claims:
+        candidate_id = claim.scope.target_id
+        if (
+            claim.claim_type != "notation_syntax_recognition"
+            or claim.scope.scope_kind != "region"
+            or candidate_id not in candidates_by_id
+            or candidate_id in claims_by_candidate
+            or claim.scope.page_number != spatial_map.page_number
+        ):
+            raise ValueError("P3 claim does not uniquely bind one resolver candidate")
+        claims_by_candidate[candidate_id] = claim
+    if set(claims_by_candidate) != set(candidates_by_id):
+        raise ValueError("P3 claims must cover every resolver candidate exactly once")
+    return claims_by_candidate
+
+
+def _claim_coverage_for_tokens(
+    token_ids: tuple[str, ...],
+    candidate_set: NotationCandidateSet,
+    claims_by_candidate: dict[str, object] | None,
+) -> tuple[CandidateClaimCoverage, ...]:
+    if claims_by_candidate is None:
+        return ()
+    selected = set(token_ids)
+    tokens_by_candidate = {
+        item.candidate_id: item.token_ids for item in candidate_set.candidates
+    }
+    coverage: list[CandidateClaimCoverage] = []
+    for candidate_id, claim in sorted(claims_by_candidate.items()):
+        candidate_token_ids = tokens_by_candidate[candidate_id]
+        intersection = tuple(
+            token_id for token_id in candidate_token_ids if token_id in selected
+        )
+        if intersection:
+            coverage.append(CandidateClaimCoverage(
+                candidate_id=candidate_id,
+                claim_id=claim.claim_id,
+                covered_token_ids=intersection,
+            ))
+    return tuple(coverage)
+
+
+def _structure_hypotheses(
+    structures: Sequence[ResolvedNotationStructure],
+    spatial_map: PageSpatialMap,
+    relationship_graph: NotationRelationshipGraph,
+    candidate_set: NotationCandidateSet,
+    claims_by_candidate: dict[str, object] | None,
+) -> tuple[NotationStructureHypothesis, ...]:
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    observations_by_id = {item.observation_id: item for item in spatial_map.observations}
+    token_by_observation = {
+        source_id: token
+        for token in candidate_set.tokens
+        for source_id in token.source_observation_ids
+    }
+    graph_report_ids = tuple(sorted(
+        item.report_id for item in relationship_graph.enumeration_reports
+    ))
+    output: list[NotationStructureHypothesis] = []
+
+    for structure in structures:
+        if structure.structure_kind == "fraction":
+            role_tokens = (
+                ("fraction_numerator", structure.numerator_token_ids),
+                ("fraction_denominator", structure.denominator_token_ids),
+            )
+            kind: StructureKindName = "fraction"
+            rule_id = "m2.fraction.geometry_hypothesis.v1"
+            family = "fraction"
+        else:
+            role_tokens = (
+                ("script_base", (structure.base_token_id,)),
+                ("script_operand", (structure.script_token_id,)),
+            )
+            kind = "script_cluster"
+            rule_id = "m2.script.attachment_hypothesis.v1"
+            family = "script"
+
+        direct_components: list[NotationDirectComponentReference] = []
+        role_assignments: list[NotationComponentRoleAssignment] = []
+        for role, role_token_ids in role_tokens:
+            for ordinal, token_id in enumerate(role_token_ids):
+                if token_id is None or token_id not in tokens_by_id:
+                    continue
+                token = tokens_by_id[token_id]
+                coverage = _claim_coverage_for_tokens(
+                    (token_id,), candidate_set, claims_by_candidate
+                )
+                reference = NotationDirectComponentReference(
+                    role=role,
+                    ordinal=ordinal if len(role_token_ids) > 1 else None,
+                    reference_kind="token",
+                    reference_id=token_id,
+                    source_token_ids=(token_id,),
+                    source_observation_ids=token.source_observation_ids,
+                    claim_coverage=coverage,
+                )
+                direct_components.append(reference)
+                assignment_payload = {
+                    "component_id": token_id,
+                    "component_kind": "token",
+                    "role": role,
+                    "ordinal": reference.ordinal,
+                    "disposition": "accepted",
+                    "rule_id": rule_id,
+                }
+                role_assignments.append(NotationComponentRoleAssignment(
+                    assignment_id=_digest(assignment_payload),
+                    component_id=token_id,
+                    component_kind="token",
+                    role=role,
+                    ordinal=reference.ordinal,
+                    disposition="accepted",
+                    reason_codes=(),
+                ))
+
+        direct_observation_ids = {
+            source_id
+            for component in direct_components
+            for source_id in component.source_observation_ids
+        }
+        marker_ids = tuple(sorted(
+            set(structure.component_observation_ids) - direct_observation_ids
+        ))
+        marker_references: list[NotationMarkerRoleReference] = []
+        for observation_id in marker_ids:
+            observation = observations_by_id.get(observation_id)
+            if observation is None:
+                continue
+            marker_token = token_by_observation.get(observation_id)
+            marker_token_id = marker_token.token_id if marker_token is not None else None
+            marker_coverage = (
+                _claim_coverage_for_tokens(
+                    (marker_token_id,), candidate_set, claims_by_candidate
+                )
+                if marker_token_id is not None else ()
+            )
+            marker_range = (
+                (0, len(observation.text))
+                if marker_token_id is not None and observation.text else None
+            )
+            marker_references.append(NotationMarkerRoleReference(
+                source_observation_id=observation_id,
+                source_token_id=marker_token_id,
+                source_text_codepoint_range=marker_range,
+                claim_coverage=marker_coverage,
+                consuming=marker_token_id is not None,
+                role="fraction_bar" if kind == "fraction" else "script_upper_marker",
+                ordinal=None,
+                coordinate_space=observation.coordinate_space,
+                owner_path=structure.owner_path,
+                geometry_evidence_id=(
+                    observation.glyph_geometry.evidence_id
+                    if observation.glyph_geometry is not None else None
+                ),
+            ))
+
+        direct_operand_token_ids = tuple(
+            token_id for component in direct_components
+            for token_id in component.source_token_ids
+        )
+        direct_marker_token_ids = tuple(
+            item.source_token_id for item in marker_references
+            if item.consuming and item.source_token_id is not None
+        )
+        source_observation_ids = tuple(dict.fromkeys((
+            *(source_id for item in direct_components for source_id in item.source_observation_ids),
+            *(item.source_observation_id for item in marker_references),
+        )))
+        recursive_source_token_ids = tuple(sorted(
+            set((*direct_operand_token_ids, *direct_marker_token_ids)),
+            key=lambda token_id: (
+                tokens_by_id[token_id].source_order_start,
+                tokens_by_id[token_id].source_order_end,
+                token_id,
+            ),
+        ))
+        claim_ids = tuple(sorted({
+            str(item.claim_id)
+            for component in direct_components
+            for item in component.claim_coverage
+        } | {
+            str(item.claim_id)
+            for marker in marker_references
+            for item in marker.claim_coverage
+        }))
+        coordinate_spaces = {
+            observations_by_id[source_id].coordinate_space
+            for source_id in source_observation_ids
+            if source_id in observations_by_id
+            and observations_by_id[source_id].coordinate_space is not None
+        }
+        coordinate_space = next(iter(coordinate_spaces)) if len(coordinate_spaces) == 1 else None
+        payload: dict[str, object] = {
+            "projected_structure_id": structure.structure_id,
+            "structure_kind": kind,
+            "completeness": "complete",
+            "missing_role_reason_codes": (),
+            "origin_kind": "source_synthesis",
+            "root_production_id": None,
+            "grammar_root_node_id": None,
+            "synthesis_rule_id": rule_id,
+            "structure_kind_schema_version": STRUCTURE_KIND_SCHEMA_VERSION,
+            "structure_family_id": family,
+            "archive_id": spatial_map.archive_id,
+            "source_index_sha256": spatial_map.source_index_sha256,
+            "page_number": spatial_map.page_number,
+            "coordinate_space": coordinate_space,
+            "owner_path": structure.owner_path,
+            "direct_components": tuple(direct_components),
+            "role_assignments": tuple(role_assignments),
+            "marker_role_references": tuple(marker_references),
+            "marker_observation_ids": tuple(sorted(marker_ids)),
+            "direct_operand_token_ids": direct_operand_token_ids,
+            "direct_marker_token_ids": direct_marker_token_ids,
+            "recursive_source_token_ids": recursive_source_token_ids,
+            "source_observation_ids": source_observation_ids,
+            "claim_ids": claim_ids,
+            "evidence_edge_ids": (),
+            "grammar_candidate_ids": structure.notation_candidate_ids,
+            "grammar_production_ids": structure.grammar_production_ids,
+            "enumeration_report_ids": graph_report_ids,
+            "disposition": "accepted",
+            "reason_codes": (),
+            "rule_version": RESOLVER_RULE_VERSION,
+        }
+        identity_payload = _jsonable(payload)
+        assert isinstance(identity_payload, dict)
+        output.append(NotationStructureHypothesis(
+            hypothesis_id=_digest(identity_payload),
+            **payload,
+        ))
+    return tuple(sorted(output, key=lambda item: item.hypothesis_id))
+
+
+def _validate_structure_ownership(
+    hypothesis_id: str,
+    hypotheses: Mapping[str, NotationStructureHypothesis],
+    tokens_by_id: Mapping[str, NotationToken],
+    observations_by_id: Mapping[str, SpatialObservation],
+    owner_paths_by_observation: Mapping[
+        str, tuple[NotationOwnerReference, ...]
+    ],
+    candidate_set: NotationCandidateSet,
+    claims_by_candidate: dict[str, object] | None,
+    enumeration_reports_by_id: Mapping[str, NotationEnumerationReport],
+    selected_hypothesis_ids: tuple[str, ...],
+) -> StructureOwnershipValidationResult:
+    """Validate schemas and derive recursive leaves without mutating source records."""
+    root = hypotheses.get(hypothesis_id)
+    if root is None:
+        raise ValueError("ownership validation requires an existing root hypothesis")
+    violations: list[StructureOwnershipViolation] = []
+
+    def add(
+        code: OwnershipViolationCode,
+        *,
+        owner_id: str = hypothesis_id,
+        role: StructureComponentRole | None = None,
+        reference_id: str | None = None,
+        related_id: str | None = None,
+    ) -> None:
+        violations.append(StructureOwnershipViolation(
+            code=code,
+            hypothesis_id=owner_id,
+            component_role=role,
+            reference_id=reference_id,
+            related_hypothesis_id=related_id,
+        ))
+
+    incomplete_codes = {
+        "claim_coverage_incomplete", "active_cycle", "missing_child",
+        "enumeration_incomplete",
+    }
+    claims_by_candidate_token_ids = {
+        item.candidate_id: item.token_ids for item in candidate_set.candidates
+    }
+    token_order = {
+        item.token_id: (item.source_order_start, item.source_order_end, item.token_id)
+        for item in candidate_set.tokens
+    }
+    recursive_cache: dict[str, set[str]] = {}
+    active_path: list[str] = []
+    cycle_affected_hypothesis_ids: set[str] = set()
+
+    def expected_claim_coverage(
+        token_ids: tuple[str, ...],
+    ) -> tuple[CandidateClaimCoverage, ...] | None:
+        if claims_by_candidate is None:
+            return None
+        return _claim_coverage_for_tokens(token_ids, candidate_set, claims_by_candidate)
+
+    def visit(current_id: str) -> set[str]:
+        if current_id in recursive_cache:
+            return recursive_cache[current_id]
+        current = hypotheses.get(current_id)
+        if current is None:
+            add("missing_child", reference_id=current_id)
+            return set()
+        if current_id in active_path:
+            cycle_affected_hypothesis_ids.update(active_path)
+            add("active_cycle", owner_id=active_path[-1], reference_id=current_id)
+            return set()
+        active_path.append(current_id)
+        leaves: set[str] = set()
+        schema_rule_id = current.synthesis_rule_id or current.root_production_id or ""
+        schema = STRUCTURE_KIND_SCHEMAS.get((
+            current.structure_kind, None, current.origin_kind, schema_rule_id,
+        ))
+        if schema is None:
+            add("schema_mismatch", owner_id=current_id, reference_id=schema_rule_id)
+        else:
+            role_counts: dict[str, int] = defaultdict(int)
+            role_reference_kinds = {
+                role: set(reference_kinds)
+                for role, _minimum, _maximum, reference_kinds
+                in schema.required_role_cardinality
+            }
+            for component in current.direct_components:
+                role_counts[component.role] += 1
+                if (
+                    component.role not in schema.allowed_component_roles
+                    or component.reference_kind
+                    not in role_reference_kinds.get(component.role, set())
+                ):
+                    add(
+                        "schema_mismatch", owner_id=current_id,
+                        role=component.role, reference_id=component.reference_id,
+                    )
+            for role, minimum, maximum, allowed_kinds in schema.required_role_cardinality:
+                count = role_counts.get(role, 0)
+                if count < minimum or count > maximum:
+                    add(
+                        "role_cardinality_violation", owner_id=current_id,
+                        role=role,
+                    )
+                ordinals = sorted(
+                    (
+                        item.ordinal for item in current.direct_components
+                        if item.role == role
+                    ),
+                    key=lambda ordinal: -1 if ordinal is None else ordinal,
+                )
+                expected_ordinals = (
+                    list(range(count)) if maximum > 1 else [None] * count
+                )
+                if ordinals != expected_ordinals:
+                    add(
+                        "role_cardinality_violation", owner_id=current_id,
+                        role=role,
+                    )
+            marker_counts: dict[str, int] = defaultdict(int)
+            for marker in current.marker_role_references:
+                marker_counts[marker.role] += 1
+                if marker.role not in {
+                    marker_role for marker_role, _minimum, _maximum
+                    in schema.required_marker_roles
+                }:
+                    add(
+                        "schema_mismatch", owner_id=current_id,
+                        reference_id=marker.role,
+                    )
+            for marker_role, minimum, maximum in schema.required_marker_roles:
+                count = marker_counts.get(marker_role, 0)
+                if count < minimum or count > maximum:
+                    add(
+                        "role_cardinality_violation", owner_id=current_id,
+                        reference_id=marker_role,
+                    )
+                ordinals = sorted(
+                    (
+                        item.ordinal for item in current.marker_role_references
+                        if item.role == marker_role
+                    ),
+                    key=lambda ordinal: -1 if ordinal is None else ordinal,
+                )
+                expected_ordinals = (
+                    list(range(count)) if maximum > 1 else [None] * count
+                )
+                if ordinals != expected_ordinals:
+                    add(
+                        "role_cardinality_violation", owner_id=current_id,
+                        reference_id=marker_role,
+                    )
+            if marker_counts.get("prescript_anchor_open", 0) != marker_counts.get(
+                "prescript_anchor_close", 0
+            ):
+                add(
+                    "role_cardinality_violation", owner_id=current_id,
+                    reference_id="prescript_anchor_pair",
+                )
+
+        if current.completeness == "partial":
+            for reason in current.missing_role_reason_codes:
+                add("role_cardinality_violation", owner_id=current_id, reference_id=reason)
+
+        direct_reference_counts: dict[
+            tuple[StructureComponentRole, ComponentReferenceKind, str, int | None], int
+        ] = defaultdict(int)
+        for component in current.direct_components:
+            direct_reference_counts[(
+                component.role,
+                component.reference_kind,
+                component.reference_id,
+                component.ordinal,
+            )] += 1
+        for reference_key, count in direct_reference_counts.items():
+            if count > 1:
+                add(
+                    "duplicate_direct_reference", owner_id=current_id,
+                    role=reference_key[0], reference_id=reference_key[2],
+                )
+
+        accepted_assignment_counts: dict[
+            tuple[str, AssignmentComponentKind, StructureComponentRole, int | None], int
+        ] = defaultdict(int)
+        for assignment in current.role_assignments:
+            if assignment.disposition == "accepted":
+                accepted_assignment_counts[(
+                    assignment.component_id,
+                    assignment.component_kind,
+                    assignment.role,
+                    assignment.ordinal,
+                )] += 1
+        for assignment_key, count in accepted_assignment_counts.items():
+            if count > 1:
+                add(
+                    "duplicate_direct_reference", owner_id=current_id,
+                    role=assignment_key[2], reference_id=assignment_key[0],
+                )
+
+        local_direct_owners: dict[str, list[NotationDirectComponentReference]] = defaultdict(list)
+        source_observation_union: set[str] = set()
+        claim_id_union: set[str] = set()
+        observed_coordinate_spaces: set[str] = set()
+        child_leaf_sets: dict[str, set[str]] = {}
+
+        for component in current.direct_components:
+            expected_kind = (
+                "token" if component.reference_kind == "token" else "child_hypothesis"
+            )
+            assignment_key = (
+                component.reference_id,
+                expected_kind,
+                component.role,
+                component.ordinal,
+            )
+            if accepted_assignment_counts.get(assignment_key, 0) != 1:
+                add(
+                    "role_cardinality_violation", owner_id=current_id,
+                    role=component.role, reference_id=component.reference_id,
+                )
+
+            if component.reference_kind == "token":
+                token = tokens_by_id.get(component.reference_id)
+                if token is None:
+                    add(
+                        "schema_mismatch", owner_id=current_id,
+                        role=component.role, reference_id=component.reference_id,
+                    )
+                    continue
+                local_direct_owners[token.token_id].append(component)
+                leaves.add(token.token_id)
+                source_observation_union.update(token.source_observation_ids)
+                if component.source_token_ids != (token.token_id,):
+                    add(
+                        "schema_mismatch", owner_id=current_id,
+                        role=component.role, reference_id=component.reference_id,
+                    )
+                if component.source_observation_ids != token.source_observation_ids:
+                    add(
+                        "schema_mismatch", owner_id=current_id,
+                        role=component.role, reference_id=component.reference_id,
+                    )
+                if token.owner_path != current.owner_path:
+                    add(
+                        "owner_mismatch", owner_id=current_id,
+                        role=component.role, reference_id=token.token_id,
+                    )
+                for observation_id in token.source_observation_ids:
+                    observation = observations_by_id.get(observation_id)
+                    if observation is None or observation.page_number != current.page_number:
+                        add(
+                            "schema_mismatch", owner_id=current_id,
+                            role=component.role, reference_id=observation_id,
+                        )
+                        continue
+                    source_observation_union.add(observation_id)
+                    if observation.coordinate_space is not None:
+                        observed_coordinate_spaces.add(observation.coordinate_space)
+                    if owner_paths_by_observation.get(observation_id) != current.owner_path:
+                        add(
+                            "owner_mismatch", owner_id=current_id,
+                            role=component.role, reference_id=observation_id,
+                        )
+                    if (
+                        current.coordinate_space is not None
+                        and observation.coordinate_space != current.coordinate_space
+                    ):
+                        add(
+                            "coordinate_mismatch", owner_id=current_id,
+                            role=component.role, reference_id=observation_id,
+                        )
+                expected_coverage = expected_claim_coverage((token.token_id,))
+                actual_token_coverage = tuple(component.claim_coverage)
+                covered = {
+                    token_id
+                    for item in actual_token_coverage
+                    for token_id in item.covered_token_ids
+                }
+                if (
+                    expected_coverage is None
+                    or actual_token_coverage != expected_coverage
+                    or covered != {token.token_id}
+                ):
+                    add(
+                        "claim_coverage_incomplete", owner_id=current_id,
+                        role=component.role, reference_id=token.token_id,
+                    )
+                claim_id_union.update(
+                    str(item.claim_id) for item in actual_token_coverage
+                )
+            else:
+                child = hypotheses.get(component.reference_id)
+                if child is None:
+                    add(
+                        "missing_child", owner_id=current_id,
+                        role=component.role, reference_id=component.reference_id,
+                    )
+                    continue
+                if schema is not None and child.structure_kind not in schema.allowed_child_structure_kinds:
+                    add(
+                        "disallowed_child_kind", owner_id=current_id,
+                        role=component.role, reference_id=child.hypothesis_id,
+                    )
+                if (
+                    child.archive_id != current.archive_id
+                    or child.source_index_sha256 != current.source_index_sha256
+                    or child.page_number != current.page_number
+                ):
+                    add(
+                        "schema_mismatch", owner_id=current_id,
+                        role=component.role, reference_id=child.hypothesis_id,
+                    )
+                if child.owner_path != current.owner_path:
+                    add(
+                        "owner_mismatch", owner_id=current_id,
+                        role=component.role, reference_id=child.hypothesis_id,
+                    )
+                if child.coordinate_space != current.coordinate_space:
+                    add(
+                        "coordinate_mismatch", owner_id=current_id,
+                        role=component.role, reference_id=child.hypothesis_id,
+                    )
+                child_leaves = visit(child.hypothesis_id)
+                for prior_child_id, prior_leaves in child_leaf_sets.items():
+                    for token_id in sorted(prior_leaves.intersection(child_leaves)):
+                        add(
+                            "leaf_overlap", owner_id=current_id,
+                            role=component.role, reference_id=token_id,
+                            related_id=prior_child_id,
+                        )
+                child_leaf_sets[child.hypothesis_id] = set(child_leaves)
+                leaves.update(child_leaves)
+                source_observation_union.update(child.source_observation_ids)
+                claim_id_union.update(child.claim_ids)
+
+        for token_id, owners in local_direct_owners.items():
+            if len(owners) > 1:
+                for component in owners:
+                    add(
+                        "duplicate_direct_token_owner", owner_id=current_id,
+                        role=component.role, reference_id=token_id,
+                    )
+
+        for marker in current.marker_role_references:
+            observation = observations_by_id.get(marker.source_observation_id)
+            if observation is None or observation.page_number != current.page_number:
+                add(
+                    "schema_mismatch", owner_id=current_id,
+                    reference_id=marker.source_observation_id,
+                )
+                continue
+            source_observation_union.add(marker.source_observation_id)
+            if observation.coordinate_space is not None:
+                observed_coordinate_spaces.add(observation.coordinate_space)
+            if owner_paths_by_observation.get(marker.source_observation_id) != current.owner_path:
+                add(
+                    "owner_mismatch", owner_id=current_id,
+                    reference_id=marker.source_observation_id,
+                )
+            if marker.owner_path != current.owner_path:
+                add(
+                    "owner_mismatch", owner_id=current_id,
+                    reference_id=marker.source_observation_id,
+                )
+            if (
+                current.coordinate_space is not None
+                and marker.coordinate_space != current.coordinate_space
+            ):
+                add(
+                    "coordinate_mismatch", owner_id=current_id,
+                    reference_id=marker.source_observation_id,
+                )
+            if marker.consuming and marker.source_token_id is not None:
+                token = tokens_by_id.get(marker.source_token_id)
+                if token is None or marker.source_observation_id not in token.source_observation_ids:
+                    add(
+                        "schema_mismatch", owner_id=current_id,
+                        reference_id=marker.source_token_id,
+                    )
+                    continue
+                if token.owner_path != current.owner_path:
+                    add(
+                        "owner_mismatch", owner_id=current_id,
+                        reference_id=token.token_id,
+                    )
+                leaves.add(token.token_id)
+                local_direct_owners[token.token_id].append(
+                    NotationDirectComponentReference(
+                        role=(
+                            "fraction_numerator" if current.structure_kind == "fraction"
+                            else "script_operand"
+                        ),
+                        reference_kind="token",
+                        reference_id=token.token_id,
+                        source_token_ids=(token.token_id,),
+                        source_observation_ids=token.source_observation_ids,
+                        claim_coverage=marker.claim_coverage,
+                    )
+                )
+                expected_coverage = expected_claim_coverage((token.token_id,))
+                if expected_coverage is None or marker.claim_coverage != expected_coverage:
+                    add(
+                        "claim_coverage_incomplete", owner_id=current_id,
+                        reference_id=token.token_id,
+                    )
+                claim_id_union.update(str(item.claim_id) for item in marker.claim_coverage)
+
+        direct_owned_token_ids = set(local_direct_owners)
+        for child_id, child_leaves in child_leaf_sets.items():
+            for token_id in sorted(direct_owned_token_ids.intersection(child_leaves)):
+                add(
+                    "duplicate_direct_token_owner", owner_id=current_id,
+                    reference_id=token_id, related_id=child_id,
+                )
+
+        for report_id in current.enumeration_report_ids:
+            report = enumeration_reports_by_id.get(report_id)
+            if report is None or not report.complete:
+                add(
+                    "enumeration_incomplete", owner_id=current_id,
+                    reference_id=report_id,
+                )
+        if tuple(sorted(source_observation_union)) != tuple(sorted(current.source_observation_ids)):
+            add("schema_mismatch", owner_id=current_id, reference_id="source_observation_ids")
+        if len(observed_coordinate_spaces) > 1 or (
+            current.coordinate_space is not None
+            and observed_coordinate_spaces
+            and observed_coordinate_spaces != {current.coordinate_space}
+        ):
+            add("coordinate_mismatch", owner_id=current_id, reference_id="coordinate_space")
+        if tuple(sorted(claim_id_union)) != current.claim_ids:
+            add("claim_coverage_incomplete", owner_id=current_id, reference_id="claim_ids")
+        ordered_leaves = tuple(sorted(
+            leaves,
+            key=lambda token_id: token_order.get(token_id, ((), (), token_id)),
+        ))
+        if (
+            current_id not in cycle_affected_hypothesis_ids
+            and ordered_leaves != current.recursive_source_token_ids
+        ):
+            add("schema_mismatch", owner_id=current_id, reference_id="recursive_source_token_ids")
+        active_path.pop()
+        recursive_cache[current_id] = leaves
+        return leaves
+
+    root_leaves = visit(hypothesis_id)
+
+    child_parent_map: dict[str, list[str]] = defaultdict(list)
+    direct_token_owner_map: dict[str, list[str]] = defaultdict(list)
+    for selected_id in selected_hypothesis_ids:
+        selected = hypotheses.get(selected_id)
+        if selected is None:
+            continue
+        for component in selected.direct_components:
+            if component.reference_kind == "child_hypothesis":
+                child_parent_map[component.reference_id].append(selected_id)
+            else:
+                direct_token_owner_map[component.reference_id].append(selected_id)
+        for marker in selected.marker_role_references:
+            if marker.consuming and marker.source_token_id is not None:
+                direct_token_owner_map[marker.source_token_id].append(selected_id)
+
+    def reaches(ancestor_id: str, descendant_id: str, seen: set[str] | None = None) -> bool:
+        if ancestor_id == descendant_id:
+            return True
+        seen_ids = set() if seen is None else seen
+        if ancestor_id in seen_ids:
+            return False
+        seen_ids.add(ancestor_id)
+        ancestor = hypotheses.get(ancestor_id)
+        if ancestor is None:
+            return False
+        return any(
+            component.reference_kind == "child_hypothesis"
+            and (
+                component.reference_id == descendant_id
+                or reaches(component.reference_id, descendant_id, seen_ids)
+            )
+            for component in ancestor.direct_components
+        )
+
+    for token_id, owner_ids in direct_token_owner_map.items():
+        unique_owners = tuple(sorted(set(owner_ids)))
+        if len(unique_owners) > 1 and hypothesis_id in unique_owners:
+            for related_id in unique_owners:
+                if related_id != hypothesis_id:
+                    add(
+                        "duplicate_direct_token_owner", owner_id=hypothesis_id,
+                        reference_id=token_id, related_id=related_id,
+                    )
+    for child_id, parent_ids in child_parent_map.items():
+        unique_parents = tuple(sorted(set(parent_ids)))
+        if len(unique_parents) > 1 and (
+            hypothesis_id in unique_parents or hypothesis_id == child_id
+        ):
+            related_ids = (
+                tuple(item for item in unique_parents if item != hypothesis_id)
+                if hypothesis_id in unique_parents
+                else unique_parents
+            )
+            for related_id in related_ids:
+                add(
+                    "multiple_child_parents", owner_id=hypothesis_id,
+                    reference_id=child_id, related_id=related_id,
+                )
+
+    for other_id in selected_hypothesis_ids:
+        if other_id == hypothesis_id or other_id not in hypotheses:
+            continue
+        if reaches(hypothesis_id, other_id) or reaches(other_id, hypothesis_id):
+            continue
+        other_leaves = recursive_cache.get(other_id)
+        if other_leaves is None:
+            other_leaves = visit(other_id)
+        overlap = root_leaves.intersection(other_leaves)
+        if overlap:
+            for token_id in sorted(overlap):
+                add(
+                    "leaf_overlap", owner_id=hypothesis_id,
+                    reference_id=token_id, related_id=other_id,
+                )
+
+    ordered_violations = tuple(sorted(
+        set(violations),
+        key=lambda item: (
+            item.code, item.component_role or "", item.reference_id or "",
+            item.related_hypothesis_id or "", item.hypothesis_id,
+        ),
+    ))
+    reason_codes = tuple(sorted({item.code for item in ordered_violations}))
+    if any(item.code not in incomplete_codes for item in ordered_violations):
+        disposition: OwnershipDisposition = "invalid"
+    elif ordered_violations:
+        disposition = "incomplete"
+    else:
+        disposition = "valid"
+    return StructureOwnershipValidationResult(
+        hypothesis_id=hypothesis_id,
+        disposition=disposition,
+        recursive_source_token_ids=tuple(sorted(
+            root_leaves,
+            key=lambda token_id: token_order.get(token_id, ((), (), token_id)),
+        )),
+        violations=ordered_violations,
+        reason_codes=reason_codes,
+    )
 
 
 def _decision(
@@ -414,124 +1575,149 @@ def _token_geometry(
     )
 
 
-_PROVISIONAL_POSITION_GROUPING_TOLERANCE = 0.5
-_MAX_NEUTRAL_BASE_ALTERNATIVES = 256
+@dataclass(frozen=True, slots=True)
+class _ScriptTokenGroup:
+    owner_path: tuple[NotationOwnerReference, ...]
+    line_key: tuple[tuple[tuple[str, str], ...], tuple[int, ...]]
+    script_tokens: tuple[NotationToken, ...]
+    marker_tokens: tuple[NotationToken, ...]
+    sequence_start_index: int
+    sequence_end_index: int
+    vertical_role: Literal["upper", "lower"] | None
+    vertical_role_basis: Literal[
+        "explicit_marker", "unicode_script", "geometry_only", "unresolved",
+    ]
+    script_slot_kind: Literal["single", "paired", "unresolved"]
+
+    @property
+    def script_token_ids(self) -> tuple[str, ...]:
+        return tuple(item.token_id for item in self.script_tokens)
+
+    @property
+    def script_marker_token_ids(self) -> tuple[str, ...]:
+        return tuple(item.token_id for item in self.marker_tokens)
+
+
+def _script_enumeration_report(
+    *,
+    archive_id: str,
+    source_index_sha256: str,
+    page_number: int,
+    group_id: str,
+    attempted: int,
+    emitted_candidate_ids: tuple[str, ...],
+    last_key: tuple[str, ...] | None,
+    next_key: tuple[str, ...] | None,
+    limit_name: str,
+    limit_value: int,
+    complete: bool,
+    reason_code: str | None,
+) -> NotationEnumerationReport:
+    payload: dict[str, object] = {
+        "producer_id": "notation_neutral_script_candidates",
+        "scope_identity": (
+            archive_id,
+            source_index_sha256,
+            str(page_number),
+            group_id,
+        ),
+        "rule_version": RESOLVER_RULE_VERSION,
+        "limit_name": limit_name,
+        "limit_value": limit_value,
+        "attempted_count": attempted,
+        "emitted_count": len(emitted_candidate_ids),
+        "emitted_candidate_ids": emitted_candidate_ids,
+        "last_examined_candidate_key": last_key,
+        "next_unprocessed_candidate_key": next_key,
+        "complete": complete,
+        "reason_code": reason_code,
+    }
+    return NotationEnumerationReport(
+        report_id=_digest(payload),
+        **payload,
+    )
+
+
+def _shared_script_comparison_budget(
+    graph: NotationRelationshipGraph,
+) -> tuple[int, int, str | None]:
+    """Use the relationship graph's existing comparison budget remainder."""
+    row_reports = [
+        item for item in graph.enumeration_reports
+        if item.producer_id == "notation_row_hypotheses"
+        and item.limit_name == "max_geometry_comparisons"
+    ]
+    if len(row_reports) != 1:
+        return 0, 0, "relationship_comparison_budget_unavailable"
+    report = row_reports[0]
+    if not report.complete:
+        return 0, report.limit_value, "relationship_enumeration_incomplete"
+    return max(0, report.limit_value - report.attempted_count), report.limit_value, None
 
 
 def _neutral_script_attachment_candidates(
     graph: NotationRelationshipGraph,
     candidate_set: NotationCandidateSet,
-) -> tuple[NeutralScriptAttachmentCandidate, ...]:
-    """Generate source-neutral base/group alternatives without consulting SD-05.
+) -> tuple[
+    tuple[NeutralScriptAttachmentCandidate, ...],
+    tuple[NotationEnumerationReport, ...],
+]:
+    """Enumerate neutral source-order script/base alternatives lazily.
 
-    The legacy 0.5 coordinate-unit band is retained only as a provisional
-    grouping heuristic for exploring neutral base alternatives. It is explicitly
-    marked unqualified and must never authorize an accepted script structure.
-    Candidate generation is intentionally permissive: multiple contiguous base
-    groups remain alternatives rather than being reduced to a semantic choice.
+    Exact Unicode direction and explicit markers are retained as lexical role
+    evidence. Unqualified geometry can add a candidate or describe it, but no
+    coordinate tolerance controls candidate inclusion, grouping or nesting.
     """
     positions = {item.observation_id: item for item in graph.script_positions}
-    token_by_observation = {
-        source_id: token
-        for token in candidate_set.tokens
-        for source_id in token.source_observation_ids
-    }
     tokens_by_line: dict[
         tuple[tuple[tuple[str, str], ...], tuple[int, ...]], list[NotationToken]
     ] = defaultdict(list)
-    token_state: dict[str, Literal["baseline", "raised", "lowered", "unresolved"]] = {}
-    token_normal_offset: dict[str, float] = {}
 
     for token in candidate_set.tokens:
         if len(token.source_order_start) < 3:
             continue
         line_key = (notation_owner_key(token.owner_path), token.source_order_start[:2])
         tokens_by_line[line_key].append(token)
-        offsets = [
-            positions[source_id].normal_offset_from_line_reference
-            if source_id in positions else None
-            for source_id in token.source_observation_ids
-        ]
-        known = [value for value in offsets if value is not None]
-        if len(known) == len(offsets) and known:
-            token_normal_offset[token.token_id] = sum(known) / len(known)
-        if len(known) != len(offsets) or not known:
-            # A partially measured (or wholly unmeasured) token cannot establish
-            # baseline membership. Missing offsets must not become base evidence.
-            token_state[token.token_id] = "unresolved"
-        elif all(value < -_PROVISIONAL_POSITION_GROUPING_TOLERANCE for value in known):
-            token_state[token.token_id] = "raised"
-        elif all(value > _PROVISIONAL_POSITION_GROUPING_TOLERANCE for value in known):
-            token_state[token.token_id] = "lowered"
-        elif all(abs(value) <= _PROVISIONAL_POSITION_GROUPING_TOLERANCE for value in known):
-            token_state[token.token_id] = "baseline"
-        else:
-            token_state[token.token_id] = "unresolved"
 
     for line_tokens in tokens_by_line.values():
         line_tokens.sort(key=lambda item: (
             item.source_order_start, item.source_order_end, item.token_id
         ))
 
-    provider_predecessors: dict[str, list[NotationRelationshipCandidate]] = defaultdict(list)
-    provider_sequence_pairs: set[tuple[str, str]] = set()
+    provider_edges_by_pair: dict[
+        tuple[str, str], list[NotationRelationshipCandidate]
+    ] = defaultdict(list)
+    provider_sources_by_target: dict[str, set[str]] = defaultdict(set)
+    provider_targets_by_source: dict[str, set[str]] = defaultdict(set)
     for edge in graph.candidates:
         if edge.relationship_kind == "provider_sequence":
-            provider_predecessors[edge.target_observation_id].append(edge)
-            provider_sequence_pairs.add((
+            provider_edges_by_pair[(
                 edge.source_observation_id, edge.target_observation_id
-            ))
+            )].append(edge)
+            provider_sources_by_target[edge.target_observation_id].add(
+                edge.source_observation_id
+            )
+            provider_targets_by_source[edge.source_observation_id].add(
+                edge.target_observation_id
+            )
 
     def contiguous(left: NotationToken, right: NotationToken) -> bool:
-        return (
-            bool(left.source_observation_ids)
-            and bool(right.source_observation_ids)
-            and (
-                left.source_observation_ids[-1],
-                right.source_observation_ids[0],
-            ) in provider_sequence_pairs
-        )
-
-    def same_script_level(left: NotationToken, right: NotationToken) -> bool:
-        left_offset = token_normal_offset.get(left.token_id)
-        right_offset = token_normal_offset.get(right.token_id)
-        return (
-            left_offset is not None
-            and right_offset is not None
-            and abs(left_offset - right_offset)
-            <= _PROVISIONAL_POSITION_GROUPING_TOLERANCE
-        )
-
-    def nested_base_supported(
-        base_token: NotationToken,
-        script_tokens: tuple[NotationToken, ...],
-    ) -> bool:
-        base_state = token_state.get(base_token.token_id)
-        if base_state == "baseline":
-            return True
-        if base_state not in {"raised", "lowered"}:
-            return False
-        base_offset = token_normal_offset.get(base_token.token_id)
-        script_offsets = [
-            token_normal_offset.get(item.token_id) for item in script_tokens
-        ]
-        if base_offset is None or any(item is None for item in script_offsets):
-            return False
-        script_offset = sum(
-            item for item in script_offsets if item is not None
-        ) / len(script_offsets)
-        # A nested child must occupy a distinct local normal level from its
-        # proposed script-group base. It may lie either closer to or farther
-        # from the line reference; relative_position records that direction.
-        return (
-            abs(base_offset - script_offset)
-            > _PROVISIONAL_POSITION_GROUPING_TOLERANCE
+        return bool(
+            left.source_observation_ids
+            and right.source_observation_ids
+            and provider_edges_by_pair.get((
+                left.source_observation_ids[-1], right.source_observation_ids[0]
+            ))
         )
 
     def base_measurements(
         base_tokens: tuple[NotationToken, ...],
         script_tokens: tuple[NotationToken, ...],
     ) -> dict[str, float]:
+        expected_observation_count = sum(
+            len(item.source_observation_ids)
+            for item in (*base_tokens, *script_tokens)
+        )
         base_positions = [
             positions[source_id]
             for token in base_tokens
@@ -544,6 +1730,18 @@ def _neutral_script_attachment_candidates(
             for source_id in token.source_observation_ids
             if source_id in positions
         ]
+        if len(base_positions) + len(script_positions) != expected_observation_count:
+            return {}
+        bases = [*base_positions, *script_positions]
+        coordinate_spaces = {item.coordinate_space for item in bases}
+        writing_directions = {item.writing_direction for item in bases}
+        writing_modes = {item.writing_mode for item in bases}
+        if (
+            len(coordinate_spaces) != 1
+            or len(writing_directions) != 1
+            or len(writing_modes) != 1
+        ):
+            return {}
         base_along_start = min(item.along_bounds[0] for item in base_positions)
         base_along_end = max(item.along_bounds[1] for item in base_positions)
         script_along_start = min(item.along_bounds[0] for item in script_positions)
@@ -558,198 +1756,591 @@ def _neutral_script_attachment_candidates(
         }
 
     output: list[NeutralScriptAttachmentCandidate] = []
+    reports: list[NotationEnumerationReport] = []
+    comparison_budget, _comparison_limit, upstream_reason = (
+        _shared_script_comparison_budget(graph)
+    )
+    output_by_script_group: dict[tuple[str, ...], list[str]] = defaultdict(list)
+
+    def source_token_role(token: NotationToken) -> Literal["upper", "lower"] | None:
+        return token.script_vertical_role
+
     for line_key, line_tokens in sorted(tokens_by_line.items(), key=lambda item: item[0]):
-        index_by_token = {item.token_id: index for index, item in enumerate(line_tokens)}
-        script_indices = [
+        token_index_by_id = {
+            token.token_id: index for index, token in enumerate(line_tokens)
+        }
+        token_index_by_observation = {
+            observation_id: index
+            for index, token in enumerate(line_tokens)
+            for observation_id in token.source_observation_ids
+        }
+        groups_by_key: dict[tuple[object, ...], _ScriptTokenGroup] = {}
+        explicit_marker_groups: list[tuple[str, _ScriptTokenGroup]] = []
+        explicitly_covered_token_ids: set[str] = set()
+
+        def retain_group(group: _ScriptTokenGroup) -> None:
+            group_key = (
+                notation_owner_key(group.owner_path),
+                group.line_key[1],
+                group.sequence_start_index,
+                group.sequence_end_index,
+                group.script_token_ids,
+                group.script_marker_token_ids,
+                group.vertical_role,
+                group.vertical_role_basis,
+                group.script_slot_kind,
+            )
+            groups_by_key.setdefault(group_key, group)
+
+        for marker_index, marker in enumerate(line_tokens):
+            if marker.text not in {"^", "_"} or marker_index + 1 >= len(line_tokens):
+                continue
+            first_operand_index = marker_index + 1
+            first_operand = line_tokens[first_operand_index]
+            if first_operand.text.isspace() or not contiguous(marker, first_operand):
+                continue
+            operand_end = first_operand_index
+            while operand_end + 1 < len(line_tokens):
+                current = line_tokens[operand_end]
+                next_token = line_tokens[operand_end + 1]
+                if (
+                    next_token.text.isspace()
+                    or next_token.text in {"^", "_"}
+                    or not contiguous(current, next_token)
+                    or any(
+                        alternative.kind in {
+                            "operator_candidate", "delimiter_candidate",
+                            "punctuation_candidate",
+                        }
+                        for alternative in next_token.alternatives
+                    )
+                ):
+                    break
+                operand_end += 1
+            operand_tokens = tuple(line_tokens[first_operand_index:operand_end + 1])
+            explicitly_covered_token_ids.update(item.token_id for item in operand_tokens)
+            group = _ScriptTokenGroup(
+                owner_path=marker.owner_path,
+                line_key=line_key,
+                script_tokens=operand_tokens,
+                marker_tokens=(marker,),
+                sequence_start_index=marker_index,
+                sequence_end_index=operand_end,
+                vertical_role="upper" if marker.text == "^" else "lower",
+                vertical_role_basis="explicit_marker",
+                script_slot_kind="single",
+            )
+            explicit_marker_groups.append((marker.text, group))
+            retain_group(group)
+
+        for first_marker_text, first_group in explicit_marker_groups:
+            for second_marker_text, second_group in explicit_marker_groups:
+                if (
+                    first_group.sequence_end_index + 1 != second_group.sequence_start_index
+                    or first_marker_text == second_marker_text
+                    or not contiguous(
+                        line_tokens[first_group.sequence_end_index],
+                        line_tokens[second_group.sequence_start_index],
+                    )
+                ):
+                    continue
+                retain_group(_ScriptTokenGroup(
+                    owner_path=first_group.owner_path,
+                    line_key=line_key,
+                    script_tokens=tuple(sorted(
+                        (*first_group.script_tokens, *second_group.script_tokens),
+                        key=lambda item: (
+                            item.source_order_start, item.source_order_end, item.token_id
+                        ),
+                    )),
+                    marker_tokens=(
+                        *first_group.marker_tokens, *second_group.marker_tokens
+                    ),
+                    sequence_start_index=first_group.sequence_start_index,
+                    sequence_end_index=second_group.sequence_end_index,
+                    vertical_role=None,
+                    vertical_role_basis="unresolved",
+                    script_slot_kind="paired",
+                ))
+
+        lexical_script_indices = [
             index for index, token in enumerate(line_tokens)
-            if token_state.get(token.token_id) in {"raised", "lowered", "unresolved"}
+            if token.is_script_candidate
+            and token.token_id not in explicitly_covered_token_ids
             and not token.text.isspace()
         ]
-        consumed_script_tokens: set[str] = set()
-        for script_index in script_indices:
-            first_token = line_tokens[script_index]
-            if first_token.token_id in consumed_script_tokens:
-                continue
-            state = token_state[first_token.token_id]
-            if state == "unresolved":
-                script_group = (first_token,)
-                position_label = None
-            else:
-                position_label = state
-                group_end = script_index
-                while group_end + 1 < len(line_tokens):
-                    next_token = line_tokens[group_end + 1]
-                    if (
-                        token_state.get(next_token.token_id) != state
-                        or next_token.text.isspace()
-                        or not contiguous(line_tokens[group_end], next_token)
-                        or not same_script_level(
-                            line_tokens[group_end], next_token
-                        )
-                    ):
-                        break
-                    group_end += 1
-                script_group = tuple(line_tokens[script_index:group_end + 1])
-            consumed_script_tokens.update(item.token_id for item in script_group)
-            script_observation_ids = tuple(
-                source_id for token in script_group for source_id in token.source_observation_ids
+        for index in lexical_script_indices:
+            token = line_tokens[index]
+            role = source_token_role(token)
+            retain_group(_ScriptTokenGroup(
+                owner_path=token.owner_path,
+                line_key=line_key,
+                script_tokens=(token,),
+                marker_tokens=(),
+                sequence_start_index=index,
+                sequence_end_index=index,
+                vertical_role=role,
+                vertical_role_basis=("unicode_script" if role is not None else "unresolved"),
+                script_slot_kind="single",
+            ))
+
+        lexical_runs: list[list[int]] = []
+        current_run: list[int] = []
+        for index in lexical_script_indices:
+            if current_run and (
+                index != current_run[-1] + 1
+                or not contiguous(line_tokens[current_run[-1]], line_tokens[index])
+            ):
+                lexical_runs.append(current_run)
+                current_run = []
+            current_run.append(index)
+        if current_run:
+            lexical_runs.append(current_run)
+        for run in lexical_runs:
+            for start_offset in range(len(run)):
+                for end_offset in range(start_offset + 1, len(run) + 1):
+                    selected_indices = run[start_offset:end_offset]
+                    if len(selected_indices) == 1:
+                        continue
+                    run_tokens = tuple(line_tokens[index] for index in selected_indices)
+                    roles = {source_token_role(item) for item in run_tokens}
+                    if roles == {"upper", "lower"}:
+                        vertical_role = None
+                        role_basis: Literal[
+                            "explicit_marker", "unicode_script", "geometry_only", "unresolved",
+                        ] = "unresolved"
+                        slot_kind: Literal["single", "paired", "unresolved"] = "paired"
+                    elif len(roles) == 1 and None not in roles:
+                        vertical_role = next(iter(roles))
+                        role_basis = "unicode_script"
+                        slot_kind = "single"
+                    else:
+                        vertical_role = None
+                        role_basis = "unresolved"
+                        slot_kind = "unresolved"
+                    retain_group(_ScriptTokenGroup(
+                        owner_path=run_tokens[0].owner_path,
+                        line_key=line_key,
+                        script_tokens=run_tokens,
+                        marker_tokens=(),
+                        sequence_start_index=selected_indices[0],
+                        sequence_end_index=selected_indices[-1],
+                        vertical_role=vertical_role,
+                        vertical_role_basis=role_basis,
+                        script_slot_kind=slot_kind,
+                    ))
+
+        geometry_script_indices = [
+            index for index, token in enumerate(line_tokens)
+            if (
+                token.token_id not in explicitly_covered_token_ids
+                and not token.is_script_candidate
+                and any(
+                    source_id in positions for source_id in token.source_observation_ids
+                )
+                and not token.text.isspace()
             )
-            first_script_observation = script_group[0].source_observation_ids[0]
-            script_position_reference = next(
-                (
-                    positions[source_id]
-                    for source_id in script_observation_ids
-                    if source_id in positions
-                ),
-                None,
+        ]
+        for index in geometry_script_indices:
+            token = line_tokens[index]
+            retain_group(_ScriptTokenGroup(
+                owner_path=token.owner_path,
+                line_key=line_key,
+                script_tokens=(token,),
+                marker_tokens=(),
+                sequence_start_index=index,
+                sequence_end_index=index,
+                vertical_role=None,
+                vertical_role_basis="geometry_only",
+                script_slot_kind="single",
+            ))
+
+        script_groups = tuple(sorted(
+            groups_by_key.values(),
+            key=lambda item: (
+                item.sequence_start_index,
+                item.sequence_end_index,
+                item.script_token_ids,
+                item.script_marker_token_ids,
+                item.script_slot_kind,
+            ),
+        ))
+
+        for group in script_groups:
+            script_observation_ids = tuple(
+                source_id
+                for token in group.script_tokens
+                for source_id in token.source_observation_ids
+            )
+            script_positions = [
+                positions.get(source_id) for source_id in script_observation_ids
+            ]
+            known_script_positions = [
+                item for item in script_positions if item is not None
+            ]
+            script_coordinate_spaces = {
+                item.coordinate_space for item in known_script_positions
+            }
+            script_directions = {
+                item.writing_direction for item in known_script_positions
+            }
+            script_modes = {item.writing_mode for item in known_script_positions}
+            has_complete_script_frame = (
+                len(known_script_positions) == len(script_observation_ids)
+                and len(script_coordinate_spaces) == 1
+                and len(script_directions) == 1
+                and len(script_modes) == 1
             )
             coordinate_space = (
-                script_position_reference.coordinate_space
-                if script_position_reference is not None else None
+                next(iter(script_coordinate_spaces))
+                if has_complete_script_frame else None
             )
             writing_direction = (
-                script_position_reference.writing_direction
-                if script_position_reference is not None else None
+                next(iter(script_directions)) if has_complete_script_frame else None
             )
-            writing_mode = (
-                script_position_reference.writing_mode
-                if script_position_reference is not None else None
-            )
-            base_groups: dict[tuple[str, ...], dict[str, object]] = {}
+            writing_mode = next(iter(script_modes)) if has_complete_script_frame else None
+            offsets = [
+                positions[source_id].normal_offset_from_line_reference
+                if source_id in positions else None
+                for source_id in script_observation_ids
+            ]
+            known_offsets = [item for item in offsets if item is not None]
+            position_label: Literal["raised", "lowered"] | None = None
+            if has_complete_script_frame and known_offsets:
+                if all(value < 0 for value in known_offsets):
+                    position_label = "raised"
+                elif all(value > 0 for value in known_offsets):
+                    position_label = "lowered"
 
-            if position_label is not None:
-                for edge in provider_predecessors.get(first_script_observation, ()):
-                    base_token = token_by_observation.get(edge.source_observation_id)
-                    if (
-                        base_token is None
-                        or base_token.text.isspace()
-                        or notation_owner_key(base_token.owner_path) != line_key[0]
-                        or base_token.source_order_start[:2] != line_key[1]
-                        or not nested_base_supported(base_token, script_group)
-                    ):
-                        continue
-                    base_index = index_by_token.get(base_token.token_id)
-                    if base_index is None:
-                        continue
-                    base_state = token_state.get(base_token.token_id)
-                    run_start = base_index
+            group_identity = _digest({
+                "archive_id": candidate_set.archive_id,
+                "source_index_sha256": candidate_set.source_index_sha256,
+                "page_number": candidate_set.page_number,
+                "owner_path": [item.model_dump(mode="json") for item in group.owner_path],
+                "line_key": list(group.line_key[1]),
+                "sequence_start_index": group.sequence_start_index,
+                "sequence_end_index": group.sequence_end_index,
+                "script_token_ids": list(group.script_token_ids),
+                "script_marker_token_ids": list(group.script_marker_token_ids),
+                "slot_kind": group.script_slot_kind,
+                "rule_version": RESOLVER_RULE_VERSION,
+            })
+
+            first_script_token = line_tokens[group.sequence_start_index]
+            last_script_token = line_tokens[group.sequence_end_index]
+            script_sequence_indices = tuple(sorted(
+                token_index_by_id[token.token_id]
+                for token in (*group.marker_tokens, *group.script_tokens)
+                if token.token_id in token_index_by_id
+            ))
+            incoming_base_indices = sorted({
+                token_index_by_observation[source_observation_id]
+                for source_observation_id in provider_sources_by_target.get(
+                    first_script_token.source_observation_ids[0], ()
+                )
+                if source_observation_id in token_index_by_observation
+                and token_index_by_observation[source_observation_id]
+                < group.sequence_start_index
+            })
+            outgoing_base_indices = sorted({
+                token_index_by_observation[target_observation_id]
+                for target_observation_id in provider_targets_by_source.get(
+                    last_script_token.source_observation_ids[-1], ()
+                )
+                if target_observation_id in token_index_by_observation
+                and token_index_by_observation[target_observation_id]
+                > group.sequence_end_index
+            })
+
+            def base_intervals():
+                seen_intervals: set[tuple[str, int, int]] = set()
+                for endpoint_index in incoming_base_indices:
+                    run_start = endpoint_index
                     while run_start > 0:
                         previous = line_tokens[run_start - 1]
                         current = line_tokens[run_start]
                         if (
                             previous.text.isspace()
-                            or token_state.get(previous.token_id) != base_state
+                            or previous.text in {"^", "_"}
+                            or current.text.isspace()
+                            or current.text in {"^", "_"}
                             or not contiguous(previous, current)
-                            or not same_script_level(previous, current)
                         ):
                             break
                         run_start -= 1
-                    for start in range(run_start, base_index + 1):
-                        group = tuple(line_tokens[start:base_index + 1])
-                        group_ids = tuple(item.token_id for item in group)
-                        if group_ids not in base_groups:
-                            base_groups[group_ids] = {
-                                "tokens": group,
-                                "edge_ids": set(),
-                            }
-                        cast_edge_ids = base_groups[group_ids]["edge_ids"]
-                        assert isinstance(cast_edge_ids, set)
-                        cast_edge_ids.add(edge.candidate_id)
+                    for start_index in range(run_start, endpoint_index + 1):
+                        interval = ("before_script", start_index, endpoint_index)
+                        if interval not in seen_intervals:
+                            seen_intervals.add(interval)
+                            yield interval
+                for endpoint_index in outgoing_base_indices:
+                    run_end = endpoint_index
+                    while run_end + 1 < len(line_tokens):
+                        current = line_tokens[run_end]
+                        following = line_tokens[run_end + 1]
+                        if (
+                            current.text.isspace()
+                            or current.text in {"^", "_"}
+                            or following.text.isspace()
+                            or following.text in {"^", "_"}
+                            or not contiguous(current, following)
+                        ):
+                            break
+                        run_end += 1
+                    for end_index in range(endpoint_index, run_end + 1):
+                        interval = ("after_script", endpoint_index, end_index)
+                        if interval not in seen_intervals:
+                            seen_intervals.add(interval)
+                            yield interval
+
+            def interval_key(
+                relation: Literal["before_script", "after_script"],
+                start_index: int,
+                end_index: int,
+                edge_ids: tuple[str, ...] = (),
+            ) -> tuple[str, ...]:
+                first_token = line_tokens[start_index]
+                last_token = line_tokens[end_index]
+                return (
+                    relation,
+                    "start",
+                    ".".join(str(item) for item in first_token.source_order_start),
+                    "end",
+                    ".".join(str(item) for item in last_token.source_order_end),
+                    "edges",
+                    *edge_ids,
+                    "tokens",
+                    *(line_tokens[index].token_id for index in range(start_index, end_index + 1)),
+                )
 
             base_candidates: list[NeutralScriptBaseCandidate] = []
-            if len(base_groups) <= _MAX_NEUTRAL_BASE_ALTERNATIVES:
-                for token_ids, entry in sorted(base_groups.items()):
-                    group = entry["tokens"]
-                    edge_ids = tuple(sorted(entry["edge_ids"]))
-                    assert isinstance(group, tuple)
-                    source_ids = tuple(
-                        source_id for token in group for source_id in token.source_observation_ids
+            emitted_base_ids: list[str] = []
+            attempted = 0
+            last_key: tuple[str, ...] | None = None
+            next_key: tuple[str, ...] | None = None
+            report_limit_name = "max_base_alternatives_per_script_group"
+            report_limit_value = _MAX_NEUTRAL_BASE_ALTERNATIVES
+            reason_code: str | None = upstream_reason
+            complete = upstream_reason is None
+            group_comparison_limit = comparison_budget
+            if upstream_reason is not None:
+                upstream_report = next((
+                    item for item in graph.enumeration_reports
+                    if item.producer_id == "notation_row_hypotheses"
+                    and item.limit_name == "max_geometry_comparisons"
+                    and not item.complete
+                ), None)
+                report_limit_name = "max_geometry_comparisons"
+                report_limit_value = group_comparison_limit
+                next_key = (
+                    (
+                        "relationship_report_frontier",
+                        upstream_report.report_id,
+                        *(upstream_report.next_unprocessed_candidate_key or ()),
                     )
-                    measurements = base_measurements(group, script_group)
-                    normal_delta = measurements["normal_origin_delta"]
-                    relative_position: Literal["raised", "lowered"] | None = (
-                        "raised" if normal_delta < 0
-                        else "lowered" if normal_delta > 0
-                        else None
-                    )
-                    parent_attachment_candidate_ids = tuple(sorted(
-                        item.candidate_id
-                        for item in output
-                        if (
-                            item.owner_path == first_token.owner_path
-                            and item.script_token_ids == token_ids
-                        )
-                    ))
-                    payload = {
-                        "token_ids": token_ids,
-                        "source_observation_ids": source_ids,
-                        "candidate_edge_ids": edge_ids,
-                        "relative_position": relative_position,
-                        "parent_attachment_candidate_ids": parent_attachment_candidate_ids,
-                        "measurements": measurements,
-                        "rule_version": RESOLVER_RULE_VERSION,
-                    }
-                    base_candidates.append(NeutralScriptBaseCandidate(
-                        candidate_id=_digest(payload),
-                        token_ids=token_ids,
-                        source_observation_ids=source_ids,
-                        candidate_edge_ids=edge_ids,
-                        relative_position=relative_position,
-                        parent_attachment_candidate_ids=parent_attachment_candidate_ids,
-                        measurements=measurements,
-                    ))
-
-            if state == "unresolved" or len(base_groups) > _MAX_NEUTRAL_BASE_ALTERNATIVES:
-                disposition: Literal["candidate", "ambiguous", "unresolved"] = "unresolved"
-                base_candidates = []
-                reason = (
-                    "script token members have incomplete or inconsistent positional evidence"
-                    if state == "unresolved"
-                    else "neutral base alternative limit exceeded; no partial candidate set returned"
+                    if upstream_report is not None
+                    else ("relationship_budget_unavailable", upstream_reason, group_identity)
                 )
+
+            for relation, start_index, end_index in (
+                base_intervals() if complete else ()
+            ):
+                if comparison_budget <= 0:
+                    next_key = interval_key(relation, start_index, end_index)
+                    report_limit_name = "max_geometry_comparisons"
+                    report_limit_value = group_comparison_limit
+                    complete = False
+                    reason_code = upstream_reason or "comparison_budget_exhausted"
+                    break
+                comparison_budget -= 1
+                attempted += 1
+                sequence_edge_ids: list[str] = []
+                sequence_complete = True
+                previous_index: int | None = None
+                base_index = start_index
+                script_index = 0
+                while base_index <= end_index or script_index < len(script_sequence_indices):
+                    next_base_index = (
+                        base_index if base_index <= end_index else None
+                    )
+                    next_script_index = (
+                        script_sequence_indices[script_index]
+                        if script_index < len(script_sequence_indices) else None
+                    )
+                    if next_base_index is None:
+                        current_index = next_script_index
+                        script_index += 1
+                    elif next_script_index is None or next_base_index < next_script_index:
+                        current_index = next_base_index
+                        base_index += 1
+                    else:
+                        current_index = next_script_index
+                        script_index += 1
+                    assert current_index is not None
+                    if current_index == previous_index:
+                        continue
+                    if previous_index is not None:
+                        left = line_tokens[previous_index]
+                        right = line_tokens[current_index]
+                        if not contiguous(left, right):
+                            sequence_complete = False
+                            break
+                        sequence_edge_ids.extend(
+                            item.candidate_id
+                            for item in provider_edges_by_pair[(
+                                left.source_observation_ids[-1],
+                                right.source_observation_ids[0],
+                            )]
+                        )
+                    previous_index = current_index
+                if not sequence_complete or not sequence_edge_ids:
+                    last_key = interval_key(relation, start_index, end_index)
+                    continue
+                edge_ids = tuple(sorted(set(sequence_edge_ids)))
+                candidate_key = interval_key(relation, start_index, end_index, edge_ids)
+                known_spaces = {
+                    positions[source_id].coordinate_space
+                    for token_index in range(start_index, end_index + 1)
+                    for source_id in line_tokens[token_index].source_observation_ids
+                    if source_id in positions
+                } | {
+                    positions[source_id].coordinate_space
+                    for token in group.script_tokens
+                    for source_id in token.source_observation_ids
+                    if source_id in positions
+                }
+                if len(known_spaces) > 1:
+                    last_key = candidate_key
+                    continue
+                if len(base_candidates) >= _MAX_NEUTRAL_BASE_ALTERNATIVES:
+                    next_key = candidate_key
+                    report_limit_name = "max_base_alternatives_per_script_group"
+                    report_limit_value = _MAX_NEUTRAL_BASE_ALTERNATIVES
+                    complete = False
+                    reason_code = "base_alternative_limit_exceeded"
+                    break
+                base_tokens = tuple(line_tokens[start_index:end_index + 1])
+                base_observation_ids = tuple(
+                    source_id for token in base_tokens
+                    for source_id in token.source_observation_ids
+                )
+                measurements = base_measurements(base_tokens, group.script_tokens)
+                normal_delta = measurements.get("normal_origin_delta")
+                relative_position: Literal["raised", "lowered"] | None = (
+                    "raised" if normal_delta is not None and normal_delta < 0
+                    else "lowered" if normal_delta is not None and normal_delta > 0
+                    else None
+                )
+                parent_attachment_candidate_ids = tuple(sorted({
+                    candidate_id
+                    for prior_group, candidate_ids in output_by_script_group.items()
+                    if prior_group
+                    and set(prior_group).issubset({item.token_id for item in base_tokens})
+                    for candidate_id in candidate_ids
+                }))
+                base_identity = {
+                    "group_id": group_identity,
+                    "token_ids": [item.token_id for item in base_tokens],
+                    "source_observation_ids": list(base_observation_ids),
+                    "candidate_edge_ids": list(edge_ids),
+                    "source_order_relation": relation,
+                    "relative_position": relative_position,
+                    "parent_attachment_candidate_ids": list(parent_attachment_candidate_ids),
+                    "measurements": measurements,
+                    "rule_version": RESOLVER_RULE_VERSION,
+                }
+                base_candidate = NeutralScriptBaseCandidate(
+                    candidate_id=_digest(base_identity),
+                    token_ids=tuple(item.token_id for item in base_tokens),
+                    source_observation_ids=base_observation_ids,
+                    candidate_edge_ids=edge_ids,
+                    source_order_relation=relation,
+                    relative_position=relative_position,
+                    parent_attachment_candidate_ids=parent_attachment_candidate_ids,
+                    measurements=measurements,
+                )
+                base_candidates.append(base_candidate)
+                emitted_base_ids.append(base_candidate.candidate_id)
+                last_key = candidate_key
+
+            enumeration_report = _script_enumeration_report(
+                archive_id=candidate_set.archive_id,
+                source_index_sha256=candidate_set.source_index_sha256,
+                page_number=candidate_set.page_number,
+                group_id=group_identity,
+                attempted=attempted,
+                emitted_candidate_ids=tuple(emitted_base_ids),
+                last_key=last_key,
+                next_key=next_key,
+                limit_name=report_limit_name,
+                limit_value=report_limit_value,
+                complete=complete,
+                reason_code=reason_code,
+            )
+            reports.append(enumeration_report)
+            if not complete:
+                disposition: Literal["candidate", "ambiguous", "unresolved"] = "unresolved"
+                reason = (
+                    "script base alternatives have an explicit unprocessed frontier"
+                )
+            elif not base_candidates:
+                disposition = "unresolved"
+                reason = "no source-order-linked base alternative is available"
             elif len(base_candidates) == 1:
                 disposition = "candidate"
-                reason = "one same-owner provider-sequence predecessor supports a provisional neutral base/group hypothesis; position measurement is unqualified"
-            elif len(base_candidates) > 1:
-                disposition = "ambiguous"
-                reason = "multiple contiguous same-owner base groups remain plausible; alternatives are preserved provisionally because position measurement is unqualified"
+                reason = "one bounded source-order base alternative is retained without semantic selection"
             else:
-                disposition = "unresolved"
-                reason = "no measured same-owner baseline or nested-script predecessor is available"
+                disposition = "ambiguous"
+                reason = "multiple bounded source-order base alternatives are retained"
 
-            payload = {
-                "owner_path": [item.model_dump(mode="json") for item in first_token.owner_path],
-                "script_token_ids": tuple(item.token_id for item in script_group),
-                "script_observation_ids": script_observation_ids,
+            candidate_payload = {
+                "group_id": group_identity,
+                "owner_path": [item.model_dump(mode="json") for item in group.owner_path],
+                "script_token_ids": list(group.script_token_ids),
+                "script_observation_ids": list(script_observation_ids),
+                "script_marker_token_ids": list(group.script_marker_token_ids),
                 "position": position_label,
+                "vertical_role": group.vertical_role,
+                "vertical_role_basis": group.vertical_role_basis,
+                "script_slot_kind": group.script_slot_kind,
                 "coordinate_space": coordinate_space,
                 "writing_direction": writing_direction,
                 "writing_mode": writing_mode,
                 "disposition": disposition,
-                "base_candidates": [
-                    item.model_dump(mode="json") for item in base_candidates
-                ],
-                "rule_id": "source-neutral-hierarchical-same-owner-provider-sequence-base-group-candidate",
+                "base_candidates": [item.model_dump(mode="json") for item in base_candidates],
+                "enumeration_report_ids": [enumeration_report.report_id],
+                "rule_id": "source_order_script_base_alternatives",
                 "reason": reason,
                 "measurement_status": "unqualified",
                 "rule_version": RESOLVER_RULE_VERSION,
             }
-            output.append(NeutralScriptAttachmentCandidate(
-                candidate_id=_digest(payload),
-                owner_path=first_token.owner_path,
-                script_token_ids=tuple(item.token_id for item in script_group),
+            script_candidate = NeutralScriptAttachmentCandidate(
+                candidate_id=_digest(candidate_payload),
+                owner_path=group.owner_path,
+                script_token_ids=group.script_token_ids,
                 script_observation_ids=script_observation_ids,
+                script_marker_token_ids=group.script_marker_token_ids,
                 position=position_label,
+                vertical_role=group.vertical_role,
+                vertical_role_basis=group.vertical_role_basis,
+                script_slot_kind=group.script_slot_kind,
                 coordinate_space=coordinate_space,
                 writing_direction=writing_direction,
                 writing_mode=writing_mode,
                 disposition=disposition,
                 measurement_status="unqualified",
                 base_candidates=tuple(base_candidates),
-                rule_id="source-neutral-hierarchical-same-owner-provider-sequence-base-group-candidate",
+                enumeration_report_ids=(enumeration_report.report_id,),
+                rule_id="source_order_script_base_alternatives",
                 reason=reason,
-            ))
-    return tuple(sorted(output, key=lambda item: item.candidate_id))
+            )
+            output.append(script_candidate)
+            output_by_script_group[group.script_token_ids].append(script_candidate.candidate_id)
+
+    return (
+        tuple(sorted(output, key=lambda item: item.candidate_id)),
+        tuple(sorted(reports, key=lambda item: item.report_id)),
+    )
 
 
 def _validate_neutral_script_candidates(
@@ -768,6 +2359,12 @@ def _validate_neutral_script_candidates(
         ]
         if len(script_tokens) != len(candidate.script_token_ids):
             raise ValueError("neutral script candidate references an unknown token")
+        marker_tokens = [
+            tokens_by_id[token_id] for token_id in candidate.script_marker_token_ids
+            if token_id in tokens_by_id
+        ]
+        if len(marker_tokens) != len(candidate.script_marker_token_ids):
+            raise ValueError("neutral script candidate references an unknown marker token")
         if any(item.owner_path != candidate.owner_path for item in script_tokens):
             raise ValueError("neutral script candidate crosses a canonical owner boundary")
         expected_script_observations = tuple(
@@ -799,23 +2396,35 @@ def _validate_neutral_script_candidates(
                     parent is None
                     or parent_last_token is None
                     or parent.owner_path != candidate.owner_path
-                    or parent.script_token_ids != base.token_ids
-                    or parent.script_observation_ids != base.source_observation_ids
+                    or not set(parent.script_token_ids).issubset(base.token_ids)
+                    or not set(parent.script_observation_ids).issubset(
+                        base.source_observation_ids
+                    )
                     or parent.candidate_id == candidate.candidate_id
                     or parent_last_token.source_order_end
                     >= script_tokens[0].source_order_start
                 ):
                     raise ValueError("nested script base references an unrelated or non-preceding parent candidate")
-            for edge_id in base.candidate_edge_ids:
-                edge = edges_by_id.get(edge_id)
-                if (
-                    edge is None
-                    or edge.relationship_kind != "provider_sequence"
-                    or edge.target_observation_id != candidate.script_observation_ids[0]
-                    or edge.source_observation_id != base.source_observation_ids[-1]
-                    or edge.owner_path != candidate.owner_path
-                ):
-                    raise ValueError("neutral script base candidate references an unrelated graph edge")
+            sequence_tokens = sorted(
+                (*base_tokens, *script_tokens, *marker_tokens),
+                key=lambda item: (
+                    item.source_order_start, item.source_order_end, item.token_id
+                ),
+            )
+            expected_edge_ids: set[str] = set()
+            for left, right in zip(sequence_tokens, sequence_tokens[1:], strict=False):
+                pair_edges = [
+                    edge for edge in edges_by_id.values()
+                    if edge.relationship_kind == "provider_sequence"
+                    and edge.source_observation_id == left.source_observation_ids[-1]
+                    and edge.target_observation_id == right.source_observation_ids[0]
+                    and edge.owner_path == candidate.owner_path
+                ]
+                if not pair_edges:
+                    raise ValueError("neutral script candidate has a discontinuous provider-sequence path")
+                expected_edge_ids.update(item.candidate_id for item in pair_edges)
+            if tuple(sorted(expected_edge_ids)) != base.candidate_edge_ids:
+                raise ValueError("neutral script base candidate does not retain its exact sequence path")
 
 
 def _fraction_decisions(
@@ -1489,85 +3098,177 @@ def _script_decisions(
         script_candidate = script_grammar_candidates[script_candidate_id]
         decisions.append(_decision(
             kind="script_attachment",
-            disposition="accepted",
+            disposition="unresolved",
             owner_path=script_token.owner_path,
             source_observation_ids=source_observations,
             source_token_ids=source_tokens,
             evidence_observation_ids=source_observations,
             evidence_token_ids=source_tokens,
-            rule_id=rule_id,
-            reason="one same-owner provider-sequence predecessor and consistent non-baseline geometry support attachment; exponent/subscript semantics remain unassigned",
+            rule_id="deferred_script_attachment_adjudication",
+            reason=(
+                "the source-backed script candidate is retained, but M1-B remains "
+                "unqualified and geometry cannot select or reject an attachment"
+            ),
             position=position_label,
             candidate_edge_ids=(predecessor.candidate_id,),
             notation_candidate_ids=(script_candidate_id,),
             grammar_production_ids=script_candidate.grammar_production_ids,
         ))
-        structures.append(_structure(
-            kind="script_attachment",
-            owner_path=script_token.owner_path,
-            observation_ids=source_observations,
-            token_ids=source_tokens,
-            base_token_id=base_token.token_id,
-            script_token_id=script_token.token_id,
-            position=position_label,
-            rule_id=rule_id,
-            notation_candidate_id=script_candidate_id,
-            grammar_production_ids=script_candidate.grammar_production_ids,
-        ))
     return decisions, structures
 
 
-def _resolve_fraction_component_exclusivity(
+def _rehash_structure_hypothesis(
+    hypothesis: NotationStructureHypothesis,
+    *,
+    disposition: Literal["candidate", "accepted", "rejected", "ambiguous", "unresolved", "unsupported"],
+    projected_structure_id: str | None,
+    reason_codes: tuple[str, ...],
+) -> NotationStructureHypothesis:
+    payload = hypothesis.model_dump(mode="python", exclude={"hypothesis_id"})
+    payload.update({
+        "disposition": disposition,
+        "projected_structure_id": projected_structure_id,
+        "reason_codes": reason_codes,
+    })
+    json_payload = _jsonable(payload)
+    assert isinstance(json_payload, dict)
+    return NotationStructureHypothesis(
+        hypothesis_id=_digest(json_payload),
+        **payload,
+    )
+
+
+def _validate_fraction_ownership(
     decisions: list[NotationRelationDecision],
     structures: list[ResolvedNotationStructure],
-) -> tuple[list[NotationRelationDecision], list[ResolvedNotationStructure]]:
-    """Abstain when separate fraction bars claim the same operand token."""
-    structures_by_token: dict[str, list[str]] = defaultdict(list)
-    for structure in structures:
-        if structure.structure_kind != "fraction":
-            continue
-        for token_id in structure.component_token_ids:
-            structures_by_token[token_id].append(structure.structure_id)
-    conflicting_structure_ids = {
-        structure_id
-        for structure_ids in structures_by_token.values()
-        if len(structure_ids) > 1
-        for structure_id in structure_ids
+    spatial_map: PageSpatialMap,
+    relationship_graph: NotationRelationshipGraph,
+    candidate_set: NotationCandidateSet,
+    claims_by_candidate: dict[str, object] | None,
+) -> tuple[
+    list[NotationRelationDecision],
+    list[ResolvedNotationStructure],
+    tuple[NotationStructureHypothesis, ...],
+    tuple[StructureOwnershipValidationResult, ...],
+]:
+    """Retain typed ownership findings and project only valid structures."""
+    hypotheses = _structure_hypotheses(
+        structures,
+        spatial_map,
+        relationship_graph,
+        candidate_set,
+        claims_by_candidate,
+    )
+    hypotheses_by_id = {item.hypothesis_id: item for item in hypotheses}
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    observations_by_id = {item.observation_id: item for item in spatial_map.observations}
+    owner_paths_by_observation = {
+        item.observation_id: item.owner_path
+        for item in relationship_graph.owner_attributions
+        if item.status == "attributed"
     }
-    if not conflicting_structure_ids:
-        return decisions, structures
+    reports_by_id = {
+        item.report_id: item for item in relationship_graph.enumeration_reports
+    }
+    selected_ids = tuple(sorted(hypotheses_by_id))
+    validations_by_id = {
+        hypothesis_id: _validate_structure_ownership(
+            hypothesis_id,
+            hypotheses_by_id,
+            tokens_by_id,
+            observations_by_id,
+            owner_paths_by_observation,
+            candidate_set,
+            claims_by_candidate,
+            reports_by_id,
+            selected_ids,
+        )
+        for hypothesis_id in selected_ids
+    }
+    structure_by_projection_id = {
+        item.structure_id: item for item in structures
+    }
+    updated_hypotheses: list[NotationStructureHypothesis] = []
+    updated_validations: list[StructureOwnershipValidationResult] = []
+    accepted_structure_ids: set[str] = set()
+    revised_decisions: list[NotationRelationDecision] = list(decisions)
 
-    conflicting_tokens = {
-        token_id
-        for token_id, structure_ids in structures_by_token.items()
-        if len(structure_ids) > 1
-    }
-    revised: list[NotationRelationDecision] = []
-    for decision in decisions:
-        if (
-            decision.structure_kind == "fraction"
-            and decision.disposition == "accepted"
-            and conflicting_tokens.intersection(decision.source_token_ids)
-        ):
-            revised.append(_decision(
-                kind="fraction",
-                disposition="ambiguous",
-                owner_path=decision.owner_path,
-                source_observation_ids=decision.source_observation_ids,
-                source_token_ids=decision.source_token_ids,
-                evidence_observation_ids=decision.evidence_observation_ids,
-                evidence_token_ids=decision.evidence_token_ids,
-                rule_id="global-fraction-component-exclusivity",
-                reason="multiple candidate strokes claim at least one identical operand token; neither fraction is selected",
-                candidate_edge_ids=decision.candidate_edge_ids,
-                measurements=decision.measurements,
-            ))
-        else:
-            revised.append(decision)
-    return revised, [
-        item for item in structures
-        if item.structure_id not in conflicting_structure_ids
-    ]
+    for hypothesis in hypotheses:
+        validation = validations_by_id[hypothesis.hypothesis_id]
+        if validation.disposition == "valid":
+            updated_hypotheses.append(hypothesis)
+            updated_validations.append(validation)
+            if hypothesis.projected_structure_id is not None:
+                accepted_structure_ids.add(hypothesis.projected_structure_id)
+            continue
+
+        disposition: Literal["ambiguous", "unresolved"] = (
+            "ambiguous" if validation.disposition == "invalid" else "unresolved"
+        )
+        updated = _rehash_structure_hypothesis(
+            hypothesis,
+            disposition=disposition,
+            projected_structure_id=None,
+            reason_codes=validation.reason_codes,
+        )
+        updated_hypotheses.append(updated)
+        updated_violations = tuple(
+            item.model_copy(update={
+                "hypothesis_id": updated.hypothesis_id,
+                "related_hypothesis_id": (
+                    updated.hypothesis_id
+                    if item.related_hypothesis_id == hypothesis.hypothesis_id
+                    else item.related_hypothesis_id
+                ),
+            })
+            for item in validation.violations
+        )
+        updated_validations.append(validation.model_copy(update={
+            "hypothesis_id": updated.hypothesis_id,
+            "violations": updated_violations,
+        }))
+        projection_id = hypothesis.projected_structure_id
+        structure = structure_by_projection_id.get(projection_id or "")
+        if structure is not None:
+            revised_decisions = [
+                _decision(
+                    kind=decision.structure_kind,
+                    disposition=disposition,
+                    owner_path=decision.owner_path,
+                    source_observation_ids=decision.source_observation_ids,
+                    source_token_ids=decision.source_token_ids,
+                    evidence_observation_ids=decision.evidence_observation_ids,
+                    evidence_token_ids=decision.evidence_token_ids,
+                    rule_id="typed_structure_ownership_validation",
+                    reason=(
+                        "structure ownership is "
+                        f"{validation.disposition}: {', '.join(validation.reason_codes)}"
+                    ),
+                    position=decision.position,
+                    candidate_edge_ids=decision.candidate_edge_ids,
+                    notation_candidate_ids=decision.notation_candidate_ids,
+                    grammar_production_ids=decision.grammar_production_ids,
+                    measurements=decision.measurements,
+                )
+                if (
+                    decision.structure_kind == structure.structure_kind
+                    and decision.disposition == "accepted"
+                    and set(decision.source_token_ids) == set(structure.component_token_ids)
+                    and decision.owner_path == structure.owner_path
+                )
+                else decision
+                for decision in revised_decisions
+            ]
+
+    return (
+        revised_decisions,
+        [
+            item for item in structures
+            if item.structure_id in accepted_structure_ids
+        ],
+        tuple(sorted(updated_hypotheses, key=lambda item: item.hypothesis_id)),
+        tuple(sorted(updated_validations, key=lambda item: item.hypothesis_id)),
+    )
 
 
 def _validate_resolution_inputs(
@@ -1702,6 +3403,7 @@ def resolve_notation_candidates(
     *,
     policy_context: NotationPolicyContext,
     policy_manifest: NotationPolicyManifest,
+    claim_stage_result: NotationClaimStageResult | None = None,
 ) -> NotationResolutionResult:
     """Emit neutral script attachment alternatives and resolve bounded structures.
 
@@ -1734,7 +3436,7 @@ def resolve_notation_candidates(
     ):
         raise ValueError("notation policy context does not match resolver evidence and manifest")
     _validate_resolution_inputs(spatial_map, relationship_graph, candidate_set)
-    neutral_script_candidates = _neutral_script_attachment_candidates(
+    neutral_script_candidates, script_enumeration_reports = _neutral_script_attachment_candidates(
         relationship_graph, candidate_set
     )
     _validate_neutral_script_candidates(
@@ -1743,8 +3445,21 @@ def resolve_notation_candidates(
     fraction_decisions, fraction_structures = _fraction_decisions(
         spatial_map, relationship_graph, candidate_set
     )
-    fraction_decisions, fraction_structures = _resolve_fraction_component_exclusivity(
-        fraction_decisions, fraction_structures
+    claims_by_candidate = _p3_claims_by_candidate(
+        claim_stage_result, spatial_map, candidate_set
+    )
+    (
+        fraction_decisions,
+        fraction_structures,
+        structure_hypotheses,
+        ownership_validations,
+    ) = _validate_fraction_ownership(
+        fraction_decisions,
+        fraction_structures,
+        spatial_map,
+        relationship_graph,
+        candidate_set,
+        claims_by_candidate,
     )
     script_decisions, script_structures = _script_decisions(
         spatial_map, relationship_graph, candidate_set, neutral_script_candidates
@@ -1775,9 +3490,7 @@ def resolve_notation_candidates(
             for source_id in token.source_observation_ids
         )
         has_unresolved_script = any(
-            alternative.kind == "script_character_candidate"
-            for token in uncovered_tokens
-            for alternative in token.alternatives
+            token.is_script_candidate for token in uncovered_tokens
         )
         unsupported_decisions.append(_decision(
             kind="unsupported_pattern",
@@ -1870,6 +3583,15 @@ def resolve_notation_candidates(
         "script_attachment_candidates": [
             item.model_dump(mode="json") for item in neutral_script_candidates
         ],
+        "structure_hypotheses": [
+            item.model_dump(mode="json") for item in structure_hypotheses
+        ],
+        "ownership_validations": [
+            item.model_dump(mode="json") for item in ownership_validations
+        ],
+        "enumeration_reports": [
+            item.model_dump(mode="json") for item in script_enumeration_reports
+        ],
         "rule_version": RESOLVER_RULE_VERSION,
     }
     return NotationResolutionResult(
@@ -1882,6 +3604,9 @@ def resolve_notation_candidates(
         structures=structures,
         decisions=decisions,
         script_attachment_candidates=neutral_script_candidates,
+        enumeration_reports=script_enumeration_reports,
+        structure_hypotheses=structure_hypotheses,
+        ownership_validations=ownership_validations,
         policy_context_digest=policy_context.context_digest,
         policy_manifest_sha256=policy_manifest.manifest_sha256,
         effective_policy_digests=effective_policy_digests,

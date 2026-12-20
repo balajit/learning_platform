@@ -217,27 +217,25 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         if item.token_id in script_candidate_token_ids
     ]
     assert {item.token_id for item in script_tokens} == script_candidate_token_ids
-    assert {item.text for item in script_tokens} == {"2"}
+    assert {"2", "v", "u"}.issubset({item.text for item in script_tokens})
     assert all(
         item.script_position_evidence_ids
         and item.script_position_measurement_status == "unqualified"
-        for item in script_tokens
-    )
-    assert all(
-        any(alternative.kind == "number_candidate" for alternative in item.alternatives)
-        and not any(
-            alternative.kind == "script_character_candidate"
-            for alternative in item.alternatives
-        )
         for item in script_tokens
     )
     measured_non_script_token_ids = {
         item.token_id
         for item in candidate_set.tokens
         if item.script_position_evidence_ids
+        and not item.text.isspace()
         and item.token_id not in script_candidate_token_ids
     }
-    assert measured_non_script_token_ids
+    assert not measured_non_script_token_ids
+    assert all(
+        item.vertical_role is None
+        for item in resolution.script_attachment_candidates
+        if item.vertical_role_basis == "geometry_only"
+    )
     assert graph.script_positions
     assert all(
         item.measurement_uncertainty_status == "unavailable"
@@ -504,6 +502,73 @@ def test_geometry_first_fraction_bar_seeds_operand_parses_and_typed_roots(
         for root in roots
         if root.parser_forest_root_id is not None
     )
+
+
+def test_joint_graph_projects_fraction_direct_ownership_and_marker_roles(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "fraction-ownership-projection.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=240, height=160)
+    page.insert_text((110, 48), "3", fontsize=12)
+    page.insert_text((110, 92), "4", fontsize=12)
+    page.draw_line((104, 65), (122, 65), color=(0, 0, 0), width=0.8)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True, bind_drawings=True)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=build_page_layout_map(spatial_map)
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    resolution = resolve_notation_candidates(spatial_map, graph, candidate_set)
+    assert len(resolution.structures) == 1
+    assert resolution.structures[0].structure_kind == "fraction"
+    reconstruction = reconstruct_notation_jointly(
+        spatial_map, graph, candidate_set, resolution
+    )
+
+    joint_graphs = [
+        artifact.joint_graph for artifact in reconstruction.artifacts
+        if artifact.joint_graph is not None
+    ]
+    assert joint_graphs
+    joint_graph = next(
+        item for item in joint_graphs
+        if any(node.kind == "structure_hypothesis" for node in item.nodes)
+    )
+    assert joint_graph.verify_identity()
+    hypothesis_nodes = [
+        item for item in joint_graph.nodes
+        if item.kind == "structure_hypothesis"
+    ]
+    assert len(hypothesis_nodes) == 1
+    hypothesis_node = hypothesis_nodes[0]
+    assert hypothesis_node.status == "accepted"
+    token_nodes = {item.node_id: item for item in joint_graph.nodes if item.kind == "source_token"}
+    owned_edges = [
+        item for item in joint_graph.edges
+        if item.kind == "direct_component_role"
+        and item.source_node_id == hypothesis_node.node_id
+    ]
+    assert len(owned_edges) == 2
+    assert all(token_nodes[item.target_node_id].kind == "source_token" for item in owned_edges)
+    assert all("fraction_" in item.reason for item in owned_edges)
+    marker_edges = [
+        item for item in joint_graph.edges
+        if item.kind == "marker_attachment"
+        and item.source_node_id == hypothesis_node.node_id
+    ]
+    assert len(marker_edges) == 1
+    marker_node = next(
+        item for item in joint_graph.nodes
+        if item.node_id == marker_edges[0].target_node_id
+    )
+    assert marker_node.kind == "geometry_candidate"
+    assert marker_node.geometry_kind == "marker:fraction_bar"
+    assert not any(item.kind == "recursive_containment" for item in joint_graph.edges)
+    assert type(joint_graph).model_validate_json(joint_graph.model_dump_json()) == joint_graph
 
 
 def test_lexical_subspans_keep_exact_source_text_and_p2_ranges() -> None:

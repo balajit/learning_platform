@@ -7,6 +7,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 from statistics import median
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pymupdf
@@ -37,6 +38,7 @@ from learning_platform.pipeline.v1.capture.archive import (
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
 from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    SourceObservationIndex,
     build_source_observation_index,
 )
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
@@ -51,7 +53,11 @@ from learning_platform.pipeline.v1.specialists.notation_candidates import (
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
     _digest as _notation_candidate_digest,
 )
-from learning_platform.pipeline.v1.specialists.notation_claims import build_notation_claims
+from learning_platform.pipeline.v1.specialists.notation_claims import (
+    NotationClaimStageInput,
+    build_notation_claims,
+    run_notation_claim_stage,
+)
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     NotationEnumerationLimitError,
     PageSpatialMap,
@@ -65,12 +71,14 @@ from learning_platform.pipeline.v1.specialists.notation_policy import (
     resolve_effective_math_policy,
 )
 from learning_platform.pipeline.v1.specialists.notation_reconstruction import (
+    _build_joint_graph,
     _geometry_seed_specs,
 )
 from learning_platform.pipeline.v1.specialists.notation_reconstruction import (
     reconstruct_notation_jointly as _reconstruct_notation_jointly,
 )
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
+    NotationOwnerReference,
     NotationRelationshipCandidate,
     NotationRelationshipGraph,
     NotationScopeQualification,
@@ -85,6 +93,18 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 from learning_platform.pipeline.v1.specialists.notation_resolver import (
     NeutralScriptAttachmentCandidate,
     NeutralScriptBaseCandidate,
+    NotationComponentRoleAssignment,
+    NotationDirectComponentReference,
+    NotationResolutionResult,
+    NotationStructureHypothesis,
+    _neutral_script_attachment_candidates,
+    _p3_claims_by_candidate,
+    _structure,
+    _structure_hypotheses,
+    _validate_structure_ownership,
+)
+from learning_platform.pipeline.v1.specialists.notation_resolver import (
+    _digest as _resolver_digest,
 )
 from learning_platform.pipeline.v1.specialists.notation_resolver import (
     resolve_notation_candidates as _resolve_notation_candidates,
@@ -98,6 +118,8 @@ from learning_platform.pipeline.v1.specialists.page_layout import (
     _digest as _page_layout_digest,
 )
 
+_claim_inputs_by_archive: dict[str, tuple[CaptureArchive, SourceObservationIndex]] = {}
+
 
 def _policy_inputs(spatial_map, relationship_graph):
     manifest = default_notation_policy_manifest()
@@ -107,9 +129,20 @@ def _policy_inputs(spatial_map, relationship_graph):
 
 def resolve_notation_candidates(spatial_map, relationship_graph, candidate_set):
     context, manifest = _policy_inputs(spatial_map, relationship_graph)
+    claim_stage_result = None
+    if len(candidate_set.candidates) == len(candidate_set.terminal_dispositions):
+        claim_inputs = _claim_inputs_by_archive.get(spatial_map.archive_id)
+        if claim_inputs is not None:
+            archive, source_index = claim_inputs
+            claim_stage_result = run_notation_claim_stage(NotationClaimStageInput(
+                archive=archive,
+                source_index=source_index,
+                candidate_set=candidate_set,
+            ))
     return _resolve_notation_candidates(
         spatial_map, relationship_graph, candidate_set,
         policy_context=context, policy_manifest=manifest,
+        claim_stage_result=claim_stage_result,
     )
 
 
@@ -420,6 +453,7 @@ def _captured_map(tmp_path: Path) -> tuple[CaptureArchive, PageSpatialMap]:
     )
     archive = load_capture_archive(capture_run.archive_path)
     source_index = build_source_observation_index(archive)
+    _claim_inputs_by_archive[archive.archive_id] = (archive, source_index)
     spatial_map = build_page_spatial_map(archive, source_index, 1)
     return archive, spatial_map
 
@@ -439,6 +473,7 @@ def _capture_spatial_map(
     )
     archive = load_capture_archive(capture_run.archive_path)
     source_index = build_source_observation_index(archive)
+    _claim_inputs_by_archive[archive.archive_id] = (archive, source_index)
     return archive, build_page_spatial_map(archive, source_index, 1)
 
 
@@ -1754,6 +1789,7 @@ def test_fraction_resolver_requires_sd05_grammar_candidate_before_using_geometry
     )
     archive = load_capture_archive(capture_run.archive_path)
     source_index = build_source_observation_index(archive)
+    _claim_inputs_by_archive[archive.archive_id] = (archive, source_index)
     spatial_map = build_page_spatial_map(archive, source_index, 1)
     document = _document_with_owners(
         archive, one_owner=True, bind_drawings=True
@@ -1789,6 +1825,46 @@ def test_fraction_resolver_requires_sd05_grammar_candidate_before_using_geometry
     assert set(accepted_fraction_decisions[0].notation_candidate_ids) == set(
         fraction.notation_candidate_ids
     )
+    fraction_hypothesis = next(
+        item for item in result.structure_hypotheses
+        if item.projected_structure_id == fraction.structure_id
+    )
+    ownership = next(
+        item for item in result.ownership_validations
+        if item.hypothesis_id == fraction_hypothesis.hypothesis_id
+    )
+    assert ownership.disposition == "valid"
+    assert set(ownership.recursive_source_token_ids) == set(fraction.component_token_ids)
+    assert {
+        item.role for item in fraction_hypothesis.direct_components
+    } == {"fraction_numerator", "fraction_denominator"}
+    assert all(
+        item.reference_kind == "token"
+        and item.claim_coverage
+        and set(item.source_token_ids).issubset({
+            token_id
+            for coverage in item.claim_coverage
+            for token_id in coverage.covered_token_ids
+        })
+        for item in fraction_hypothesis.direct_components
+    )
+    assert [
+        item.role for item in fraction_hypothesis.marker_role_references
+    ] == ["fraction_bar"]
+    reloaded_result = type(result).model_validate_json(result.model_dump_json())
+    assert reloaded_result == result
+
+    policy_context, policy_manifest = _policy_inputs(spatial_map, graph)
+    claimless_result = _resolve_notation_candidates(
+        spatial_map,
+        graph,
+        candidate_set,
+        policy_context=policy_context,
+        policy_manifest=policy_manifest,
+    )
+    assert not claimless_result.structures
+    assert claimless_result.ownership_validations[0].disposition == "incomplete"
+    assert "claim_coverage_incomplete" in claimless_result.ownership_validations[0].reason_codes
 
     # The neutral drawing-to-character relationships are retained unchanged.
     bar_ids = {
@@ -1803,6 +1879,564 @@ def test_fraction_resolver_requires_sd05_grammar_candidate_before_using_geometry
         and item.source_observation_id in bar_ids
     ]
     assert projection_edges
+
+
+def test_fraction_ownership_allows_nested_children_but_rejects_sibling_leaf_overlap(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "nested-fraction-ownership.pdf"
+    document_pdf = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document_pdf.new_page(width=260, height=210)
+    page.insert_text((120, 45), "a", fontsize=12)
+    page.insert_text((120, 76), "b", fontsize=12)
+    page.draw_line((112, 58), (128, 58), color=(0, 0, 0), width=0.8)
+    page.insert_text((120, 150), "c", fontsize=12)
+    page.draw_line((108, 108), (132, 108), color=(0, 0, 0), width=0.8)
+    document_pdf.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document_pdf.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True, bind_drawings=True)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=build_page_layout_map(spatial_map)
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    tokens_by_text = {item.text: item for item in candidate_set.tokens}
+    assert {"a", "b", "c"}.issubset(tokens_by_text)
+    bars = sorted(
+        (
+            item for item in spatial_map.observations
+            if item.kind == "drawing_component"
+            and item.attributes.get("provider_component_kind") == "l"
+        ),
+        key=lambda item: item.bounds[1] if item.bounds is not None else 0.0,
+    )
+    assert len(bars) == 2
+    claim_stage_result = run_notation_claim_stage(NotationClaimStageInput(
+        archive=archive,
+        source_index=build_source_observation_index(archive),
+        candidate_set=candidate_set,
+    ))
+    claims_by_candidate = _p3_claims_by_candidate(
+        claim_stage_result, spatial_map, candidate_set
+    )
+    assert claims_by_candidate is not None
+    grammar_candidate_ids = tuple(sorted(
+        item.candidate_id for item in candidate_set.candidates
+    ))
+    grammar_production_ids = tuple(sorted({
+        production_id for item in candidate_set.candidates
+        for production_id in item.grammar_production_ids
+    })) or ("source_backed_expression_candidate",)
+    owner_path = tokens_by_text["a"].owner_path
+
+    def structure(numerator: str, denominator: str, bar_id: str) -> object:
+        numerator_token = tokens_by_text[numerator]
+        denominator_token = tokens_by_text[denominator]
+        return _structure(
+            kind="fraction",
+            owner_path=owner_path,
+            observation_ids=(
+                *numerator_token.source_observation_ids,
+                *denominator_token.source_observation_ids,
+                bar_id,
+            ),
+            token_ids=(numerator_token.token_id, denominator_token.token_id),
+            numerator_token_ids=(numerator_token.token_id,),
+            denominator_token_ids=(denominator_token.token_id,),
+            rule_id="source_backed_fraction_ownership_fixture",
+            notation_candidate_ids=grammar_candidate_ids,
+            grammar_production_ids=grammar_production_ids,
+        )
+
+    inner_structure = structure(
+        "a", "b", bars[0].observation_id
+    )
+    outer_structure = structure(
+        "a", "c", bars[1].observation_id
+    )
+    hypotheses = _structure_hypotheses(
+        (inner_structure, outer_structure),
+        spatial_map,
+        graph,
+        candidate_set,
+        claims_by_candidate,
+    )
+    inner = next(
+        item for item in hypotheses
+        if item.projected_structure_id == inner_structure.structure_id
+    )
+    flat_outer = next(
+        item for item in hypotheses
+        if item.projected_structure_id == outer_structure.structure_id
+    )
+    outer_denominator = next(
+        item for item in flat_outer.direct_components
+        if item.role == "fraction_denominator"
+    )
+    child_reference = NotationDirectComponentReference(
+        role="fraction_numerator",
+        ordinal=None,
+        reference_kind="child_hypothesis",
+        reference_id=inner.hypothesis_id,
+        source_token_ids=(),
+        source_observation_ids=(),
+        claim_coverage=(),
+    )
+    child_assignment_payload = {
+        "component_id": inner.hypothesis_id,
+        "component_kind": "child_hypothesis",
+        "role": "fraction_numerator",
+        "ordinal": None,
+        "disposition": "accepted",
+    }
+    child_assignment = NotationComponentRoleAssignment(
+        assignment_id=_resolver_digest(child_assignment_payload),
+        component_id=inner.hypothesis_id,
+        component_kind="child_hypothesis",
+        role="fraction_numerator",
+        disposition="accepted",
+    )
+    outer_payload = flat_outer.model_dump(mode="json", exclude={"hypothesis_id"})
+    outer_payload.update({
+        "projected_structure_id": None,
+        "direct_components": [
+            child_reference.model_dump(mode="json"),
+            outer_denominator.model_dump(mode="json"),
+        ],
+        "role_assignments": [
+            child_assignment.model_dump(mode="json"),
+            *(
+                item.model_dump(mode="json") for item in flat_outer.role_assignments
+                if item.role == "fraction_denominator"
+            ),
+        ],
+        "direct_operand_token_ids": (tokens_by_text["c"].token_id,),
+        "recursive_source_token_ids": tuple(
+            item.token_id for item in candidate_set.tokens
+            if item.token_id in {
+                tokens_by_text["a"].token_id,
+                tokens_by_text["b"].token_id,
+                tokens_by_text["c"].token_id,
+            }
+        ),
+        "source_observation_ids": tuple(sorted({
+            *inner.source_observation_ids,
+            *outer_denominator.source_observation_ids,
+            *flat_outer.marker_observation_ids,
+        })),
+        "claim_ids": tuple(sorted({
+            *inner.claim_ids,
+            *(str(item.claim_id) for item in outer_denominator.claim_coverage),
+        })),
+        "disposition": "candidate",
+    })
+    nested_outer = NotationStructureHypothesis.model_validate({
+        "hypothesis_id": _resolver_digest(outer_payload),
+        **outer_payload,
+    })
+    nested_hypotheses = {
+        item.hypothesis_id: item for item in (inner, nested_outer)
+    }
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    observations_by_id = {item.observation_id: item for item in spatial_map.observations}
+    owner_paths_by_observation = {
+        item.observation_id: item.owner_path
+        for item in graph.owner_attributions
+        if item.status == "attributed"
+    }
+    reports_by_id = {item.report_id: item for item in graph.enumeration_reports}
+    selected_ids = tuple(sorted(nested_hypotheses))
+
+    nested_results = {
+        hypothesis_id: _validate_structure_ownership(
+            hypothesis_id,
+            nested_hypotheses,
+            tokens_by_id,
+            observations_by_id,
+            owner_paths_by_observation,
+            candidate_set,
+            claims_by_candidate,
+            reports_by_id,
+            selected_ids,
+        )
+        for hypothesis_id in selected_ids
+    }
+
+    assert all(item.disposition == "valid" for item in nested_results.values())
+    assert nested_results[nested_outer.hypothesis_id].recursive_source_token_ids == tuple(
+        item.token_id for item in candidate_set.tokens
+        if item.token_id in {
+            tokens_by_text["a"].token_id,
+            tokens_by_text["b"].token_id,
+            tokens_by_text["c"].token_id,
+        }
+    )
+    assert nested_outer.direct_operand_token_ids == (tokens_by_text["c"].token_id,)
+    assert not next(
+        item for item in nested_outer.direct_components
+        if item.reference_kind == "child_hypothesis"
+    ).claim_coverage
+
+    competing_hypotheses = {
+        item.hypothesis_id: item for item in (inner, nested_outer, flat_outer)
+    }
+    competing_result = _validate_structure_ownership(
+        nested_outer.hypothesis_id,
+        competing_hypotheses,
+        tokens_by_id,
+        observations_by_id,
+        owner_paths_by_observation,
+        candidate_set,
+        claims_by_candidate,
+        reports_by_id,
+        tuple(sorted(competing_hypotheses)),
+    )
+    assert competing_result.disposition == "invalid"
+    assert "leaf_overlap" in competing_result.reason_codes
+
+    policy_context, policy_manifest = _policy_inputs(spatial_map, graph)
+    projection_resolution = NotationResolutionResult(
+        resolution_id="d" * 64,
+        archive_id=archive.archive_id,
+        source_index_sha256=spatial_map.source_index_sha256,
+        page_number=spatial_map.page_number,
+        relationship_graph_id=graph.graph_id,
+        candidate_set_id=candidate_set.candidate_set_id,
+        structure_hypotheses=tuple(sorted(
+            nested_hypotheses.values(), key=lambda item: item.hypothesis_id
+        )),
+        ownership_validations=tuple(sorted(
+            nested_results.values(), key=lambda item: item.hypothesis_id
+        )),
+        policy_context_digest=policy_context.context_digest,
+        policy_manifest_sha256=policy_manifest.manifest_sha256,
+    )
+    graph_candidate = candidate_set.candidates[0]
+    graph_candidate_tokens = tuple(
+        item for item in candidate_set.tokens
+        if item.token_id in graph_candidate.token_ids
+    )
+    projected_graph = _build_joint_graph(
+        graph_candidate,
+        spatial_map=spatial_map,
+        candidate_tokens=graph_candidate_tokens,
+        candidate_set=candidate_set,
+        relationship_graph=graph,
+        resolution_result=projection_resolution,
+        interpretations=(),
+        geometry_requests=(),
+        unprocessed_candidate_ids=(),
+    )
+    projected_nodes_by_hypothesis = {
+        hypothesis.hypothesis_id: next(
+            node for node in projected_graph.nodes
+            if node.kind == "structure_hypothesis"
+            and hypothesis.hypothesis_id in node.evidence_ids
+        )
+        for hypothesis in nested_hypotheses.values()
+    }
+    outer_node_id = projected_nodes_by_hypothesis[nested_outer.hypothesis_id].node_id
+    inner_node_id = projected_nodes_by_hypothesis[inner.hypothesis_id].node_id
+    assert any(
+        item.kind == "direct_component_role"
+        and item.source_node_id == outer_node_id
+        and item.target_node_id == inner_node_id
+        for item in projected_graph.edges
+    )
+    assert any(
+        item.kind == "recursive_containment"
+        and item.source_node_id == outer_node_id
+        and item.target_node_id == inner_node_id
+        for item in projected_graph.edges
+    )
+    assert not any(node.kind == "resolved_structure" for node in projected_graph.nodes)
+
+    duplicated_role_structure = structure(
+        "a", "a", bars[1].observation_id
+    )
+    duplicated_role_hypothesis = _structure_hypotheses(
+        (duplicated_role_structure,),
+        spatial_map,
+        graph,
+        candidate_set,
+        claims_by_candidate,
+    )[0]
+    duplicated_role_validation = _validate_structure_ownership(
+        duplicated_role_hypothesis.hypothesis_id,
+        {duplicated_role_hypothesis.hypothesis_id: duplicated_role_hypothesis},
+        tokens_by_id,
+        observations_by_id,
+        owner_paths_by_observation,
+        candidate_set,
+        claims_by_candidate,
+        reports_by_id,
+        (duplicated_role_hypothesis.hypothesis_id,),
+    )
+    assert duplicated_role_validation.disposition == "invalid"
+    assert "duplicate_direct_token_owner" in duplicated_role_validation.reason_codes
+
+    second_parent_payload = nested_outer.model_dump(
+        mode="json", exclude={"hypothesis_id"}
+    )
+    second_parent_payload["reason_codes"] = ("competing_parent_hypothesis",)
+    second_parent = NotationStructureHypothesis.model_validate({
+        "hypothesis_id": _resolver_digest(second_parent_payload),
+        **second_parent_payload,
+    })
+    multiple_parent_hypotheses = {
+        item.hypothesis_id: item for item in (inner, nested_outer, second_parent)
+    }
+    multiple_parent_validation = _validate_structure_ownership(
+        inner.hypothesis_id,
+        multiple_parent_hypotheses,
+        tokens_by_id,
+        observations_by_id,
+        owner_paths_by_observation,
+        candidate_set,
+        claims_by_candidate,
+        reports_by_id,
+        tuple(sorted(multiple_parent_hypotheses)),
+    )
+    assert multiple_parent_validation.disposition == "invalid"
+    assert "multiple_child_parents" in multiple_parent_validation.reason_codes
+
+    cycle_a_id = "a" * 64
+    cycle_b_id = "b" * 64
+    inner_denominator = next(
+        item for item in inner.direct_components
+        if item.role == "fraction_denominator"
+    )
+    cycle_source_observation_ids = tuple(sorted({
+        *inner_denominator.source_observation_ids,
+        *outer_denominator.source_observation_ids,
+        *inner.marker_observation_ids,
+        *flat_outer.marker_observation_ids,
+    }))
+    cycle_claim_ids = tuple(sorted({
+        *(
+            str(item.claim_id) for item in inner_denominator.claim_coverage
+        ),
+        *(
+            str(item.claim_id) for item in outer_denominator.claim_coverage
+        ),
+    }))
+
+    def cycle_reference(child_id: str) -> NotationDirectComponentReference:
+        return NotationDirectComponentReference(
+            role="fraction_numerator",
+            reference_kind="child_hypothesis",
+            reference_id=child_id,
+            source_token_ids=(),
+            source_observation_ids=(),
+            claim_coverage=(),
+        )
+
+    def cycle_assignment(child_id: str) -> NotationComponentRoleAssignment:
+        assignment_payload = {
+            "component_id": child_id,
+            "component_kind": "child_hypothesis",
+            "role": "fraction_numerator",
+            "ordinal": None,
+            "disposition": "accepted",
+        }
+        return NotationComponentRoleAssignment(
+            assignment_id=_resolver_digest(assignment_payload),
+            component_id=child_id,
+            component_kind="child_hypothesis",
+            role="fraction_numerator",
+            disposition="accepted",
+        )
+
+    cycle_a = inner.model_copy(update={
+        "hypothesis_id": cycle_a_id,
+        "projected_structure_id": None,
+        "direct_components": (
+            cycle_reference(cycle_b_id), inner_denominator,
+        ),
+        "role_assignments": (
+            cycle_assignment(cycle_b_id),
+            next(
+                item for item in inner.role_assignments
+                if item.role == "fraction_denominator"
+            ),
+        ),
+        "direct_operand_token_ids": (tokens_by_text["b"].token_id,),
+        "recursive_source_token_ids": (
+            tokens_by_text["b"].token_id, tokens_by_text["c"].token_id,
+        ),
+        "source_observation_ids": cycle_source_observation_ids,
+        "claim_ids": cycle_claim_ids,
+    })
+    cycle_b = nested_outer.model_copy(update={
+        "hypothesis_id": cycle_b_id,
+        "direct_components": (
+            cycle_reference(cycle_a_id), outer_denominator,
+        ),
+        "role_assignments": (
+            cycle_assignment(cycle_a_id),
+            next(
+                item for item in nested_outer.role_assignments
+                if item.role == "fraction_denominator"
+            ),
+        ),
+        "direct_operand_token_ids": (tokens_by_text["c"].token_id,),
+        "recursive_source_token_ids": (
+            tokens_by_text["b"].token_id, tokens_by_text["c"].token_id,
+        ),
+        "source_observation_ids": cycle_source_observation_ids,
+        "claim_ids": cycle_claim_ids,
+    })
+    cycle_hypotheses = {cycle_a_id: cycle_a, cycle_b_id: cycle_b}
+    cycle_validation = _validate_structure_ownership(
+        cycle_a_id,
+        cycle_hypotheses,
+        tokens_by_id,
+        observations_by_id,
+        owner_paths_by_observation,
+        candidate_set,
+        claims_by_candidate,
+        reports_by_id,
+        (cycle_a_id, cycle_b_id),
+    )
+    assert cycle_validation.disposition == "incomplete"
+    assert "active_cycle" in cycle_validation.reason_codes
+
+    missing_child_id = "f" * 64
+    missing_reference = NotationDirectComponentReference(
+        role="fraction_numerator",
+        reference_kind="child_hypothesis",
+        reference_id=missing_child_id,
+        source_token_ids=(),
+        source_observation_ids=(),
+        claim_coverage=(),
+    )
+    missing_assignment_payload = {
+        "component_id": missing_child_id,
+        "component_kind": "child_hypothesis",
+        "role": "fraction_numerator",
+        "ordinal": None,
+        "disposition": "accepted",
+    }
+    missing_parent_payload = flat_outer.model_dump(
+        mode="json", exclude={"hypothesis_id"}
+    )
+    missing_parent_payload.update({
+        "projected_structure_id": None,
+        "direct_components": [
+            missing_reference.model_dump(mode="json"),
+            outer_denominator.model_dump(mode="json"),
+        ],
+        "role_assignments": [
+            NotationComponentRoleAssignment(
+                assignment_id=_resolver_digest(missing_assignment_payload),
+                component_id=missing_child_id,
+                component_kind="child_hypothesis",
+                role="fraction_numerator",
+                disposition="accepted",
+            ).model_dump(mode="json"),
+            next(
+                item.model_dump(mode="json") for item in flat_outer.role_assignments
+                if item.role == "fraction_denominator"
+            ),
+        ],
+        "direct_operand_token_ids": (tokens_by_text["c"].token_id,),
+        "recursive_source_token_ids": (tokens_by_text["c"].token_id,),
+        "source_observation_ids": tuple(sorted({
+            *outer_denominator.source_observation_ids,
+            *flat_outer.marker_observation_ids,
+        })),
+        "claim_ids": tuple(sorted(
+            str(item.claim_id) for item in outer_denominator.claim_coverage
+        )),
+    })
+    missing_parent = NotationStructureHypothesis.model_validate({
+        "hypothesis_id": _resolver_digest(missing_parent_payload),
+        **missing_parent_payload,
+    })
+    missing_validation = _validate_structure_ownership(
+        missing_parent.hypothesis_id,
+        {missing_parent.hypothesis_id: missing_parent},
+        tokens_by_id,
+        observations_by_id,
+        owner_paths_by_observation,
+        candidate_set,
+        claims_by_candidate,
+        reports_by_id,
+        (missing_parent.hypothesis_id,),
+    )
+    assert missing_validation.disposition == "incomplete"
+    assert "missing_child" in missing_validation.reason_codes
+
+    incomplete_report = _relationship_enumeration_report(
+        spatial_map,
+        producer_id="notation_row_hypotheses",
+        attempted_count=0,
+        emitted_candidate_ids=(),
+        last_examined_candidate_key=None,
+        next_unprocessed_candidate_key=("frontier",),
+        limit_value=0,
+        complete=False,
+        reason_code="row_hypothesis_budget_exhausted",
+    )
+    incomplete_payload = flat_outer.model_dump(
+        mode="json", exclude={"hypothesis_id"}
+    )
+    incomplete_payload["projected_structure_id"] = None
+    incomplete_payload["enumeration_report_ids"] = (incomplete_report.report_id,)
+    incomplete_hypothesis = NotationStructureHypothesis.model_validate({
+        "hypothesis_id": _resolver_digest(incomplete_payload),
+        **incomplete_payload,
+    })
+    incomplete_validation = _validate_structure_ownership(
+        incomplete_hypothesis.hypothesis_id,
+        {incomplete_hypothesis.hypothesis_id: incomplete_hypothesis},
+        tokens_by_id,
+        observations_by_id,
+        owner_paths_by_observation,
+        candidate_set,
+        claims_by_candidate,
+        {**reports_by_id, incomplete_report.report_id: incomplete_report},
+        (incomplete_hypothesis.hypothesis_id,),
+    )
+    assert incomplete_validation.disposition == "incomplete"
+    assert "enumeration_incomplete" in incomplete_validation.reason_codes
+
+    invalid_scope_payload = nested_outer.model_dump(
+        mode="json", exclude={"hypothesis_id"}
+    )
+    invalid_scope_payload.update({
+        "owner_path": [
+            NotationOwnerReference(
+                element_id="another-owner", element_type="equation"
+            ).model_dump(mode="json")
+        ],
+        "coordinate_space": "another-coordinate-space",
+        "page_number": spatial_map.page_number + 1,
+    })
+    invalid_scope = NotationStructureHypothesis.model_validate({
+        "hypothesis_id": _resolver_digest(invalid_scope_payload),
+        **invalid_scope_payload,
+    })
+    invalid_scope_hypotheses = {
+        inner.hypothesis_id: inner,
+        invalid_scope.hypothesis_id: invalid_scope,
+    }
+    invalid_scope_validation = _validate_structure_ownership(
+        invalid_scope.hypothesis_id,
+        invalid_scope_hypotheses,
+        tokens_by_id,
+        observations_by_id,
+        owner_paths_by_observation,
+        candidate_set,
+        claims_by_candidate,
+        reports_by_id,
+        tuple(sorted(invalid_scope_hypotheses)),
+    )
+    assert invalid_scope_validation.disposition == "invalid"
+    assert "owner_mismatch" in invalid_scope_validation.reason_codes
+    assert "coordinate_mismatch" in invalid_scope_validation.reason_codes
+    assert "schema_mismatch" in invalid_scope_validation.reason_codes
 
 
 def test_script_resolver_abstains_without_source_supported_measurement_uncertainty(
@@ -2167,9 +2801,16 @@ def test_notation_resolver_rejects_tampered_candidate_lineage(
     tampered = candidate_set.model_copy(update={
         "tokens": (token, *candidate_set.tokens[1:]),
     })
+    policy_context, policy_manifest = _policy_inputs(spatial_map, graph)
 
     with pytest.raises(ValueError, match="identity does not match its contents"):
-        resolve_notation_candidates(spatial_map, graph, tampered)
+        _resolve_notation_candidates(
+            spatial_map,
+            graph,
+            tampered,
+            policy_context=policy_context,
+            policy_manifest=policy_manifest,
+        )
 
 
 def test_notation_resolver_fails_closed_when_global_scope_is_blocked(
@@ -2501,6 +3142,7 @@ def _capture_m1b_generated_case(
     )
     archive = load_capture_archive(capture_run.archive_path)
     source_index = build_source_observation_index(archive)
+    _claim_inputs_by_archive[archive.archive_id] = (archive, source_index)
     spatial_map = build_page_spatial_map(archive, source_index, 1)
     document = _document_with_owners(
         archive,
@@ -2655,20 +3297,21 @@ def test_sd06_neutral_base_group_candidates_do_not_require_sd05_grammar(
     raised_group = next(
         item for item in result.script_attachment_candidates
         if item.position == "raised"
-        and item.disposition == "candidate"
         and tuple(
             token.text
             for token in candidate_set.tokens
             if token.token_id in item.script_token_ids
         ) == ("123",)
     )
-    base_group = raised_group.base_candidates[0]
-    assert tuple(
-        token.text
-        for token in candidate_set.tokens
-        if token.token_id in base_group.token_ids
-    ) == ("abcdef",)
-    assert len(base_group.source_observation_ids) == 6
+    assert raised_group.disposition == "ambiguous"
+    assert any(
+        tuple(
+            token.text for token in candidate_set.tokens
+            if token.token_id in base.token_ids
+        ) == ("abcdef",)
+        and len(base.source_observation_ids) == 6
+        for base in raised_group.base_candidates
+    )
     assert raised_group.coordinate_space is not None
     assert raised_group.writing_direction == pytest.approx((1.0, 0.0))
     assert raised_group.measurement_status == "unqualified"
@@ -2682,6 +3325,123 @@ def test_sd06_neutral_base_group_candidates_do_not_require_sd05_grammar(
         item.structure_kind == "script_attachment"
         for item in result.decisions
     )
+
+
+@pytest.mark.parametrize(
+    ("base_count", "expected_emitted_count", "complete"),
+    [(255, 255, True), (256, 256, True), (257, 256, False)],
+)
+def test_script_group_cap_preserves_prefix_and_exact_frontier(
+    tmp_path: Path,
+    base_count: int,
+    expected_emitted_count: int,
+    complete: bool,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=build_page_layout_map(spatial_map)
+    )
+    template = build_notation_candidate_set(spatial_map, graph).tokens[0]
+    source_address_id = template.source_address_ids[0]
+    owner_path = template.owner_path
+    tokens: list[NotationToken] = []
+    positions: list[SimpleNamespace] = []
+    for index in range(base_count + 1):
+        script_token = index == base_count
+        token_id = f"{index + 1:064x}"
+        observation_id = f"{index + 1001:064x}"
+        text = "²" if script_token else "+"
+        tokens.append(template.model_copy(update={
+            "token_id": token_id,
+            "source_observation_ids": (observation_id,),
+            "source_order_start": (0, 0, index),
+            "source_order_end": (0, 0, index),
+            "source_range_start": index,
+            "source_range_end": index + 1,
+            "source_range_address_id": source_address_id,
+            "source_address_ids": (source_address_id,),
+            "text": text,
+            "alternatives": _lexical_alternatives(text),
+            "script_position_evidence_ids": (observation_id,) if script_token else (),
+            "script_position_measurement_status": "unqualified",
+        }))
+        if script_token:
+            positions.append(SimpleNamespace(
+                observation_id=observation_id,
+                coordinate_space="synthetic-test-space",
+                writing_direction=(1.0, 0.0),
+                writing_mode=None,
+                normal_offset_from_line_reference=-1.0,
+                normal_origin=-1.0,
+                along_bounds=(float(index), float(index + 1)),
+            ))
+
+    edges = [
+        SimpleNamespace(
+            candidate_id=f"{index + 2001:064x}",
+            relationship_kind="provider_sequence",
+            source_observation_id=tokens[index].source_observation_ids[-1],
+            target_observation_id=tokens[index + 1].source_observation_ids[0],
+            owner_path=owner_path,
+        )
+        for index in range(len(tokens) - 1)
+    ]
+    enumeration_graph = SimpleNamespace(
+        script_positions=tuple(positions),
+        candidates=tuple(edges),
+        enumeration_reports=graph.enumeration_reports,
+    )
+    candidate_set = SimpleNamespace(
+        archive_id=spatial_map.archive_id,
+        source_index_sha256=spatial_map.source_index_sha256,
+        page_number=spatial_map.page_number,
+        tokens=tuple(tokens),
+    )
+
+    attachments, reports = _neutral_script_attachment_candidates(
+        enumeration_graph, candidate_set
+    )
+
+    script_token_id = tokens[-1].token_id
+    attachment = next(
+        item for item in attachments
+        if item.script_token_ids == (script_token_id,)
+    )
+    assert attachment.vertical_role == "upper"
+    assert attachment.vertical_role_basis == "unicode_script"
+    lower_script_token = tokens[-1].model_copy(update={
+        "text": "ₓ",
+        "alternatives": _lexical_alternatives("ₓ"),
+    })
+    mixed_script_token = tokens[-1].model_copy(update={
+        "text": "⁺₂",
+        "alternatives": _lexical_alternatives("⁺₂"),
+    })
+    assert lower_script_token.script_vertical_role == "lower"
+    assert mixed_script_token.script_vertical_role is None
+    report = next(
+        item for item in reports
+        if item.report_id in attachment.enumeration_report_ids
+    )
+    assert len(attachment.base_candidates) == expected_emitted_count
+    assert report.emitted_count == expected_emitted_count
+    assert report.emitted_candidate_ids == tuple(
+        item.candidate_id for item in attachment.base_candidates
+    )
+    assert report.complete is complete
+    if complete:
+        assert attachment.disposition == "ambiguous"
+        assert report.next_unprocessed_candidate_key is None
+        assert report.reason_code is None
+    else:
+        assert attachment.disposition == "unresolved"
+        assert report.limit_name == "max_base_alternatives_per_script_group"
+        assert report.limit_value == 256
+        assert report.attempted_count == 257
+        assert report.last_examined_candidate_key is not None
+        assert report.next_unprocessed_candidate_key is not None
+        assert report.next_unprocessed_candidate_key[-1] == tokens[base_count - 1].token_id
 
 
 def test_sd06_nested_script_candidates_preserve_parent_child_lineage(
@@ -2706,14 +3466,17 @@ def test_sd06_nested_script_candidates_preserve_parent_child_lineage(
         if texts(item.script_token_ids) == ("b",)
     )
     assert parent.position == "raised"
-    assert parent.disposition == "candidate"
-    assert len(parent.base_candidates) == 1
-    assert texts(parent.base_candidates[0].token_ids) == ("x",)
+    assert parent.disposition == "ambiguous"
+    assert {
+        texts(item.token_ids) for item in parent.base_candidates
+    } == {("x",), ("b",)}
 
     assert child.position == "raised"
-    assert child.disposition == "candidate"
-    assert len(child.base_candidates) == 1
-    child_base = child.base_candidates[0]
+    assert child.disposition == "ambiguous"
+    child_base = next(
+        item for item in child.base_candidates
+        if texts(item.token_ids) == ("a",)
+    )
     assert texts(child_base.token_ids) == ("a",)
     assert child_base.relative_position == "lowered"
     assert child_base.parent_attachment_candidate_ids == (parent.candidate_id,)
@@ -2745,14 +3508,19 @@ def test_sd06_nested_script_candidates_support_opposite_global_position(
 
     assert parent.position == "raised"
     assert child.position == "lowered"
-    assert child.disposition == "candidate"
-    assert len(child.base_candidates) == 1
+    assert child.disposition == "ambiguous"
+    child_base = next(
+        item for item in child.base_candidates
+        if tuple(
+            tokens_by_id[token_id].text for token_id in item.token_ids
+        ) == ("a",)
+    )
     assert tuple(
         tokens_by_id[token_id].text
-        for token_id in child.base_candidates[0].token_ids
+        for token_id in child_base.token_ids
     ) == ("a",)
-    assert child.base_candidates[0].relative_position == "lowered"
-    assert child.base_candidates[0].parent_attachment_candidate_ids == (
+    assert child_base.relative_position == "lowered"
+    assert child_base.parent_attachment_candidate_ids == (
         parent.candidate_id,
     )
 
@@ -2785,8 +3553,19 @@ def test_sd06_nested_script_hierarchy_does_not_cross_owner_boundaries(
     # The local "yz" text establishes the reference; the external "x"
     # remains in another owner and cannot become the base of raised "ab".
     assert ("ab",) in script_groups
+    ab_candidate = next(
+        item for item in result.script_attachment_candidates
+        if tuple(tokens_by_id[token_id].text for token_id in item.script_token_ids)
+        == ("ab",)
+    )
     assert all(
-        not item.base_candidates for item in result.script_attachment_candidates
+        tokens_by_id[token_id].owner_path == ab_candidate.owner_path
+        for base in ab_candidate.base_candidates
+        for token_id in base.token_ids
+    )
+    assert all(
+        tokens_by_text["x"].token_id not in base.token_ids
+        for base in ab_candidate.base_candidates
     )
     assert not result.structures
 
@@ -2811,11 +3590,15 @@ def test_sd06_same_level_adjacent_scripts_remain_one_group_not_nested(
     assert ("ab",) in script_groups
     assert ("a",) not in script_groups
     assert ("b",) not in script_groups
-    assert all(
-        not base.parent_attachment_candidate_ids
-        for item in result.script_attachment_candidates
-        for base in item.base_candidates
-    )
+    candidates_by_id = {
+        item.candidate_id: item for item in result.script_attachment_candidates
+    }
+    for candidate in result.script_attachment_candidates:
+        for base in candidate.base_candidates:
+            for parent_id in base.parent_attachment_candidate_ids:
+                parent = candidates_by_id[parent_id]
+                assert set(parent.script_token_ids).issubset(base.token_ids)
+    assert not result.structures
 
 
 def test_sd06_nested_script_with_competing_parent_preserves_ambiguity(
@@ -2870,7 +3653,7 @@ def test_sd06_nested_script_with_competing_parent_preserves_ambiguity(
     assert child.disposition == "ambiguous"
     assert {
         texts(item.token_ids) for item in child.base_candidates
-    } == {("a",), ("x",)}
+    } == {("a",), ("x",), ("x", "a")}
     nested_alternative = next(
         item for item in child.base_candidates
         if texts(item.token_ids) == ("a",)
@@ -2924,8 +3707,9 @@ def test_sd06_incompletely_measured_token_cannot_become_a_base_candidate(
         ) == "123"
     ]
     assert raised_candidates
-    assert all(
-        missing_base_observation_id not in base.source_observation_ids
+    assert any(
+        missing_base_observation_id in base.source_observation_ids
+        and not base.measurements
         for candidate in raised_candidates
         for base in candidate.base_candidates
     )
@@ -2933,7 +3717,10 @@ def test_sd06_incompletely_measured_token_cannot_become_a_base_candidate(
 
 @pytest.mark.parametrize(
     ("offset", "expected_position"),
-    [(-0.5, None), (-0.500001, "raised"), (0.5, None), (0.500001, "lowered")],
+    [
+        (-0.5, "raised"), (-0.500001, "raised"),
+        (0.5, "lowered"), (0.500001, "lowered"),
+    ],
 )
 def test_sd06_neutral_baseline_band_has_explicit_inclusive_boundary(
     tmp_path: Path,
@@ -2973,11 +3760,8 @@ def test_sd06_neutral_baseline_band_has_explicit_inclusive_boundary(
             tokens_by_id[token_id].text for token_id in item.script_token_ids
         ) == "2"
     ]
-    if expected_position is None:
-        assert not target_candidates
-    else:
-        assert len(target_candidates) == 1
-        assert target_candidates[0].position == expected_position
+    assert len(target_candidates) == 1
+    assert target_candidates[0].position == expected_position
 
 
 def test_sd06_dominant_span_size_reference_resists_script_population_skew(

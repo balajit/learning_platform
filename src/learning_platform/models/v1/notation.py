@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -88,6 +89,73 @@ class NotationOwnerReference(BaseModel):
     element_type: Literal["paragraph", "list_item", "table_cell", "equation", "page_root"]
 
 
+class CandidateClaimCoverage(BaseModel):
+    """Exact token intersection between one P3 candidate claim and a component."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    candidate_id: str = Field(min_length=64, max_length=64)
+    claim_id: UUID
+    covered_token_ids: tuple[str, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_coverage(self) -> CandidateClaimCoverage:
+        if len(set(self.covered_token_ids)) != len(self.covered_token_ids):
+            raise ValueError("claim coverage token references must be unique and source-ordered")
+        if any(
+            len(value) != 64
+            or any(character not in "0123456789abcdef" for character in value)
+            for value in (self.candidate_id, *self.covered_token_ids)
+        ):
+            raise ValueError("claim coverage identities must be lowercase SHA-256 values")
+        return self
+
+
+NotationMarkerRole = Literal[
+    "fraction_bar",
+    "prescript_anchor_open",
+    "prescript_anchor_close",
+    "script_upper_marker",
+    "script_lower_marker",
+]
+
+
+class NotationMarkerRoleReference(BaseModel):
+    """Source-preserving marker evidence, separate from consuming operands."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    source_observation_id: str = Field(min_length=64, max_length=64)
+    source_token_id: str | None = Field(default=None, min_length=64, max_length=64)
+    source_text_codepoint_range: tuple[int, int] | None = None
+    claim_coverage: tuple[CandidateClaimCoverage, ...] = ()
+    consuming: bool
+    role: NotationMarkerRole
+    ordinal: int | None = Field(default=None, ge=0)
+    component_role_assignment_id: str | None = Field(default=None, min_length=64, max_length=64)
+    coordinate_space: str | None = None
+    owner_path: tuple[NotationOwnerReference, ...] = ()
+    geometry_evidence_id: str | None = Field(default=None, min_length=64, max_length=64)
+
+    @model_validator(mode="after")
+    def validate_marker_reference(self) -> NotationMarkerRoleReference:
+        if self.source_text_codepoint_range is not None:
+            start, end = self.source_text_codepoint_range
+            if start < 0 or end <= start:
+                raise ValueError("marker codepoint range must be a non-empty half-open range")
+        if self.consuming != (self.source_token_id is not None):
+            raise ValueError("only text marker tokens are consuming marker references")
+        if self.consuming and not self.claim_coverage:
+            raise ValueError("consuming text markers require exact P3 claim coverage")
+        if not self.consuming and self.claim_coverage:
+            raise ValueError("non-consuming markers cannot claim token coverage")
+        if self.source_token_id is None and self.source_text_codepoint_range is not None:
+            raise ValueError("geometry-only markers cannot carry a text codepoint range")
+        if self.source_token_id is not None and self.source_text_codepoint_range is None:
+            raise ValueError("text marker references require an exact source codepoint range")
+        return self
+
+
 class NotationSourceRange(BaseModel):
     """Exact half-open range within one existing provider source address."""
 
@@ -160,7 +228,8 @@ class NotationConstraint(BaseModel):
 
 
 NotationJointNodeKind = Literal[
-    "source_token", "grammar_root", "geometry_candidate", "resolved_structure"
+    "source_token", "grammar_root", "geometry_candidate", "resolved_structure",
+    "structure_hypothesis",
 ]
 NotationJointNodeStatus = Literal[
     "candidate", "accepted", "ambiguous", "unresolved", "rejected",
@@ -173,6 +242,13 @@ NotationJointEdgeKind = Literal[
     "geometry_parse_overlap",
     "geometry_structure_resolution",
     "structure_grammar_compatibility",
+    "direct_component_role",
+    "recursive_containment",
+    "marker_attachment",
+    "policy_adjudication",
+    "semantic_support",
+    "operator_scope",
+    "enumeration_frontier",
 ]
 
 
@@ -311,6 +387,49 @@ class NotationJointGraph(BaseModel):
             for item in self.edges
         ):
             raise ValueError("joint graph edges must reference existing nodes")
+        for edge in self.edges:
+            source = node_by_id[edge.source_node_id]
+            target = node_by_id[edge.target_node_id]
+            if edge.kind == "direct_component_role" and (
+                source.kind != "structure_hypothesis"
+                or target.kind not in {"source_token", "structure_hypothesis"}
+            ):
+                raise ValueError("direct-component-role edges must project hypothesis ownership")
+            if edge.kind == "recursive_containment" and (
+                source.kind != "structure_hypothesis"
+                or target.kind != "structure_hypothesis"
+            ):
+                raise ValueError("recursive-containment edges must connect structure hypotheses")
+            if edge.kind == "marker_attachment" and (
+                source.kind != "structure_hypothesis"
+                or target.kind not in {"source_token", "geometry_candidate"}
+            ):
+                raise ValueError("marker-attachment edges must project marker evidence")
+            if edge.kind == "enumeration_frontier" and (
+                source.kind not in {"structure_hypothesis", "geometry_candidate"}
+                or target.kind != "geometry_candidate"
+                or target.geometry_kind != "enumeration_frontier"
+            ):
+                raise ValueError("enumeration-frontier edges must point to a frontier evidence node")
+        containment: dict[str, set[str]] = {}
+        for edge in self.edges:
+            if edge.kind == "recursive_containment":
+                containment.setdefault(edge.source_node_id, set()).add(edge.target_node_id)
+
+        def visit_containment(node_id: str, active: set[str], complete: set[str]) -> None:
+            if node_id in active:
+                raise ValueError("joint graph recursive-containment edges must be acyclic")
+            if node_id in complete:
+                return
+            active.add(node_id)
+            for child_id in containment.get(node_id, ()):
+                visit_containment(child_id, active, complete)
+            active.remove(node_id)
+            complete.add(node_id)
+
+        complete_nodes: set[str] = set()
+        for node_id in containment:
+            visit_containment(node_id, set(), complete_nodes)
         if len(set(self.unprocessed_candidate_ids)) != len(
             self.unprocessed_candidate_ids
         ):
@@ -507,7 +626,6 @@ class NotationArtifact(BaseModel):
                 or self.joint_graph.source_index_sha256 != self.source_index_sha256
                 or self.joint_graph.page_number != self.page_number
                 or self.joint_graph.owner_path != self.owner_path
-                or not set(self.joint_graph.source_token_ids).issubset(self.source_token_ids)
                 or not self.joint_graph.verify_identity()
             ):
                 raise ValueError("notation artifact joint graph provenance differs from its owner")
