@@ -26,11 +26,11 @@ from learning_platform.pipeline.v1.specialists.notation_resolver import (
     NotationResolutionResult,
 )
 from learning_platform.pipeline.v1.specialists.page_layout import build_page_layout_map
-from .test_notation_relationships import (
+from tests.unit.pipeline.v1.specialists.test_notation_relationships import (
     _capture_spatial_map,
     _captured_map,
-    _policy_inputs,
     _document_with_owners,
+    _policy_inputs,
     _retype_single_owner,
     reconstruct_notation_jointly,
     resolve_notation_candidates,
@@ -197,10 +197,10 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         for item in graph.script_positions
     )
 
-    # Generic relation parsing remains available, but the physics template must
+    # Equality glyphs use the equation production, but the physics template must
     # not be emitted from raw displacement without qualified script evidence.
     assert any(
-        "sd05.relation.binary.v1" in alternative.get("production_ids", [])
+        "sd05.equation.equality.v1" in alternative.get("production_ids", [])
         for candidate in candidate_set.candidates
         for alternative in candidate.parse_alternatives
     )
@@ -283,7 +283,7 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         if set(interpretation.source_token_ids).intersection(
             script_candidate_token_ids
         )
-        and "sd05.relation.binary.v1" in interpretation.grammar_production_ids
+        and "sd05.equation.equality.v1" in interpretation.grammar_production_ids
     ]
     assert overlapping_interpretations
     assert all(

@@ -39,42 +39,59 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
 )
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import CapturedTextSpan
-from learning_platform.pipeline.v1.specialists.notation_evidence import (
-    PageSpatialMap,
-    SpatialObservation,
-    build_page_spatial_map,
-    correlate_glyph_observations,
-    NotationEnumerationLimitError,
-)
-from learning_platform.pipeline.v1.specialists.page_layout import build_page_layout_map
-from learning_platform.pipeline.v1.specialists.notation_policy import (
-    build_notation_policy_context,
-    default_notation_policy_manifest,
-    resolve_effective_math_policy,
-)
-from learning_platform.pipeline.v1.specialists.notation_relationships import (
-    NotationRelationshipCandidate,
-    NotationRelationshipGraph,
-    NotationScopeQualification,
-    _relationship_graph_identity_digest,
-    build_notation_relationship_graph,
-    _glyph_local_pair_measurements,
-    require_global_resolution_scope,
-)
-from learning_platform.pipeline.v1.specialists.notation_claims import build_notation_claims
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
     NotationToken,
-    _digest as _notation_candidate_digest,
     _grammar_evidence,
     _has_complete_grammar_coverage,
     _lexical_alternatives,
     build_notation_candidate_set,
 )
-from learning_platform.pipeline.v1.specialists.notation_resolver import (
-    resolve_notation_candidates as _resolve_notation_candidates,
+from learning_platform.pipeline.v1.specialists.notation_candidates import (
+    _digest as _notation_candidate_digest,
+)
+from learning_platform.pipeline.v1.specialists.notation_claims import build_notation_claims
+from learning_platform.pipeline.v1.specialists.notation_evidence import (
+    NotationEnumerationLimitError,
+    PageSpatialMap,
+    SpatialObservation,
+    build_page_spatial_map,
+    correlate_glyph_observations,
+)
+from learning_platform.pipeline.v1.specialists.notation_policy import (
+    build_notation_policy_context,
+    default_notation_policy_manifest,
+    resolve_effective_math_policy,
+)
+from learning_platform.pipeline.v1.specialists.notation_reconstruction import (
+    _geometry_seed_specs,
 )
 from learning_platform.pipeline.v1.specialists.notation_reconstruction import (
     reconstruct_notation_jointly as _reconstruct_notation_jointly,
+)
+from learning_platform.pipeline.v1.specialists.notation_relationships import (
+    NotationRelationshipCandidate,
+    NotationRelationshipGraph,
+    NotationScopeQualification,
+    _glyph_local_pair_measurements,
+    _relationship_enumeration_report,
+    _relationship_graph_identity_digest,
+    build_notation_relationship_graph,
+    require_global_resolution_scope,
+)
+from learning_platform.pipeline.v1.specialists.notation_resolver import (
+    NeutralScriptAttachmentCandidate,
+    NeutralScriptBaseCandidate,
+)
+from learning_platform.pipeline.v1.specialists.notation_resolver import (
+    resolve_notation_candidates as _resolve_notation_candidates,
+)
+from learning_platform.pipeline.v1.specialists.page_layout import (
+    PageLayoutMap,
+    PageLayoutTraversal,
+    build_page_layout_map,
+)
+from learning_platform.pipeline.v1.specialists.page_layout import (
+    _digest as _page_layout_digest,
 )
 
 
@@ -1412,6 +1429,8 @@ def test_unresolved_page_traversal_is_context_not_a_notation_gate(
         result.scope_qualification.page_layout_traversal_disposition
         == "unresolved"
     )
+    assert result.scope_qualification.region_coverage_disposition == "partial"
+    assert "traversal_unresolved" in result.scope_qualification.region_coverage_reasons
     assert result.scope_qualification.global_resolution_eligible
 
 
@@ -4027,3 +4046,659 @@ def test_g02_preserves_competing_exact_alternatives_without_selecting_a_winner(
     assert len(ambiguous.alternatives) >= 2
 
 
+def _layout_map_with_overlapping_region(layout_map: PageLayoutMap) -> PageLayoutMap:
+    if layout_map.traversal.disposition == "observation_unavailable":
+        raise ValueError("overlapping-region fixture requires available source hierarchy")
+    source_region = next(
+        item for item in layout_map.region_candidates
+        if len(item.component_observation_ids) >= 2
+    )
+    second_anchor = next(
+        item for item in source_region.component_observation_ids
+        if item != source_region.anchor_observation_id
+    )
+    overlapping_region_id = _page_layout_digest({
+        "archive_id": layout_map.archive_id,
+        "source_index_sha256": layout_map.source_index_sha256,
+        "page_number": layout_map.page_number,
+        "anchor_observation_id": second_anchor,
+        "component_observation_ids": source_region.component_observation_ids,
+        "grouping_basis": source_region.grouping_basis,
+        "rule_version": layout_map.rule_version,
+    })
+    overlapping_region = source_region.model_copy(update={
+        "candidate_id": overlapping_region_id,
+        "anchor_observation_id": second_anchor,
+    })
+    members = set(source_region.component_observation_ids)
+    spatial_elements = tuple(
+        item.model_copy(update={
+            "region_candidate_ids": tuple(sorted({
+                *item.region_candidate_ids, overlapping_region_id,
+            })),
+        }) if item.observation_id in members else item
+        for item in layout_map.spatial_elements
+    )
+    observation_accounting = tuple(
+        item.model_copy(update={
+            "region_candidate_ids": tuple(sorted({
+                *item.region_candidate_ids, overlapping_region_id,
+            })),
+        }) if item.observation_id in members else item
+        for item in layout_map.observation_accounting
+    )
+    unresolved_region_ids = tuple(sorted({
+        *layout_map.traversal.unresolved_region_candidate_ids,
+        overlapping_region_id,
+    }))
+    traversal_disposition = (
+        "partial" if layout_map.traversal.disposition == "ordered"
+        else layout_map.traversal.disposition
+    )
+    traversal = layout_map.traversal.model_copy(update={
+        "disposition": traversal_disposition,
+        "unresolved_region_candidate_ids": unresolved_region_ids,
+    })
+    region_candidates = (*layout_map.region_candidates, overlapping_region)
+    identity_payload = {
+        "archive_id": layout_map.archive_id,
+        "source_index_sha256": layout_map.source_index_sha256,
+        "page_number": layout_map.page_number,
+        "page_geometry": (
+            layout_map.page_geometry.model_dump(mode="json")
+            if layout_map.page_geometry is not None else None
+        ),
+        "page_frame": (
+            layout_map.page_frame.model_dump(mode="json")
+            if layout_map.page_frame is not None else None
+        ),
+        "spatial_elements": [item.model_dump(mode="json") for item in spatial_elements],
+        "region_candidates": [item.model_dump(mode="json") for item in region_candidates],
+        "column_candidates": [
+            item.model_dump(mode="json") for item in layout_map.column_candidates
+        ],
+        "traversal": traversal.model_dump(mode="json"),
+        "spatial_relationships": [
+            item.model_dump(mode="json") for item in layout_map.spatial_relationships
+        ],
+        "canonical_region_references": [
+            item.model_dump(mode="json")
+            for item in layout_map.canonical_region_references
+        ],
+        "observation_accounting": [
+            item.model_dump(mode="json") for item in observation_accounting
+        ],
+        "disposition": "partial",
+        "producer": layout_map.producer,
+        "rule_version": layout_map.rule_version,
+    }
+    return PageLayoutMap.model_validate({
+        **layout_map.model_dump(mode="python"),
+        "page_layout_id": _page_layout_digest(identity_payload),
+        "spatial_elements": spatial_elements,
+        "region_candidates": region_candidates,
+        "traversal": traversal,
+        "observation_accounting": observation_accounting,
+        "disposition": "partial",
+    })
+
+
+def test_relationship_graph_preserves_overlapping_region_memberships_and_row_union(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = _layout_map_with_overlapping_region(
+        build_page_layout_map(spatial_map)
+    )
+
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+
+    region = layout_map.region_candidates[-1]
+    observation_id = region.component_observation_ids[0]
+    expected_memberships = next(
+        set(item.region_candidate_ids)
+        for item in layout_map.spatial_elements
+        if item.observation_id == observation_id
+    )
+    references = tuple(
+        reference.region_candidate_id
+        for member_id, reference in graph.observation_page_regions
+        if member_id == observation_id
+    )
+    assert set(references) == expected_memberships
+    assert graph.observation_page_regions == tuple(sorted(
+        graph.observation_page_regions,
+        key=lambda item: (
+            item[0], item[1].region_candidate_id,
+            -1 if item[1].traversal_index is None else item[1].traversal_index,
+            item[1].column_candidate_ids,
+        ),
+    ))
+    for row in graph.row_hypotheses:
+        expected_regions = tuple(sorted({
+            reference.region_candidate_id
+            for member_id, reference in graph.observation_page_regions
+            if member_id in row.member_observation_ids
+        }))
+        assert row.page_region_candidate_ids == expected_regions
+    assert graph.verify_identity()
+
+
+def test_region_and_row_provenance_change_request_and_joint_node_identity(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "region-row-identity.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=320, height=180)
+    page.insert_text((32, 52), "x = 1", fontsize=12)
+    page.insert_text((32, 112), "y = 2", fontsize=12)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    base_layout = build_page_layout_map(spatial_map)
+    overlap_layout = _layout_map_with_overlapping_region(base_layout)
+
+    def run(layout_map, source_map=spatial_map):
+        graph = build_notation_relationship_graph(
+            source_map, document, layout_map=layout_map
+        )
+        candidate_set = build_notation_candidate_set(source_map, graph)
+        resolution = resolve_notation_candidates(source_map, graph, candidate_set)
+        result = reconstruct_notation_jointly(
+            source_map, graph, candidate_set, resolution
+        )
+        nodes = tuple(
+            node
+            for artifact in result.artifacts
+            if artifact.joint_graph is not None
+            for node in artifact.joint_graph.nodes
+            if node.kind == "geometry_candidate"
+            and node.geometry_kind == "row_hypothesis"
+        )
+        return result, nodes
+
+    base_result, base_nodes = run(base_layout)
+    overlap_result, overlap_nodes = run(overlap_layout)
+    base_requests = {
+        (
+            item.component_role, item.geometry_kind, item.token_ids,
+            item.source_observation_ids, item.coordinate_space,
+        ): item
+        for item in base_result.geometry_seeded_parse_requests
+        if item.geometry_kind == "row_hypothesis"
+    }
+    overlap_requests = {
+        (
+            item.component_role, item.geometry_kind, item.token_ids,
+            item.source_observation_ids, item.coordinate_space,
+        ): item
+        for item in overlap_result.geometry_seeded_parse_requests
+        if item.geometry_kind == "row_hypothesis"
+    }
+    shared_request_keys = set(base_requests) & set(overlap_requests)
+    changed_request_pairs = [
+        (base_requests[key], overlap_requests[key])
+        for key in shared_request_keys
+        if base_requests[key].page_region_candidate_ids
+        != overlap_requests[key].page_region_candidate_ids
+    ]
+    assert changed_request_pairs
+    for before, after in changed_request_pairs:
+        assert before.request_id != after.request_id
+        assert before.row_hypothesis_ids != after.row_hypothesis_ids
+
+    base_nodes_by_key = {
+        (
+            item.geometry_kind, item.role, item.source_token_ids,
+            item.source_observation_ids,
+        ): item
+        for item in base_nodes
+    }
+    overlap_nodes_by_key = {
+        (
+            item.geometry_kind, item.role, item.source_token_ids,
+            item.source_observation_ids,
+        ): item
+        for item in overlap_nodes
+    }
+    shared_node_keys = set(base_nodes_by_key) & set(overlap_nodes_by_key)
+    changed_node_pairs = [
+        (base_nodes_by_key[key], overlap_nodes_by_key[key])
+        for key in shared_node_keys
+        if base_nodes_by_key[key].page_region_candidate_ids
+        != overlap_nodes_by_key[key].page_region_candidate_ids
+    ]
+    assert changed_node_pairs
+    for before, after in changed_node_pairs:
+        assert before.node_id != after.node_id
+        assert before.row_hypothesis_ids != after.row_hypothesis_ids
+        assert before.coordinate_space == after.coordinate_space
+
+    alternate_space_map = spatial_map.model_copy(update={
+        "observations": tuple(
+            item.model_copy(update={
+                "coordinate_space": "alternate-local-coordinate-space",
+            })
+            for item in spatial_map.observations
+        ),
+    })
+    alternate_space_layout = build_page_layout_map(alternate_space_map)
+    alternate_space_result, alternate_space_nodes = run(
+        alternate_space_layout, alternate_space_map
+    )
+    alternate_space_requests = {
+        (
+            item.component_role, item.geometry_kind, item.token_ids,
+            item.source_observation_ids,
+        ): item
+        for item in alternate_space_result.geometry_seeded_parse_requests
+        if item.geometry_kind == "row_hypothesis"
+    }
+    base_requests_by_source = {
+        (
+            item.component_role, item.geometry_kind, item.token_ids,
+            item.source_observation_ids,
+        ): item
+        for item in base_result.geometry_seeded_parse_requests
+        if item.geometry_kind == "row_hypothesis"
+    }
+    coordinate_request_pairs = [
+        (base_requests_by_source[key], alternate_space_requests[key])
+        for key in set(base_requests_by_source) & set(alternate_space_requests)
+        if base_requests_by_source[key].coordinate_space
+        != alternate_space_requests[key].coordinate_space
+    ]
+    assert coordinate_request_pairs
+    assert all(
+        before.request_id != after.request_id
+        and after.coordinate_space == "alternate-local-coordinate-space"
+        for before, after in coordinate_request_pairs
+    )
+    alternate_nodes_by_key = {
+        (
+            item.geometry_kind, item.role, item.source_token_ids,
+            item.source_observation_ids,
+        ): item
+        for item in alternate_space_nodes
+    }
+    coordinate_node_pairs = [
+        (base_nodes_by_key[key], alternate_nodes_by_key[key])
+        for key in set(base_nodes_by_key) & set(alternate_nodes_by_key)
+        if base_nodes_by_key[key].coordinate_space
+        != alternate_nodes_by_key[key].coordinate_space
+    ]
+    assert coordinate_node_pairs
+    assert all(
+        before.node_id != after.node_id
+        and after.coordinate_space == "alternate-local-coordinate-space"
+        for before, after in coordinate_node_pairs
+    )
+
+
+@pytest.mark.parametrize("owner_scope", ["cross_owner", "contains_unattributed"])
+def test_row_hypotheses_with_mixed_or_missing_ownership_do_not_seed_requests(
+    tmp_path: Path,
+    owner_scope: str,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    resolution = resolve_notation_candidates(spatial_map, graph, candidate_set)
+    row = graph.row_hypotheses[0]
+    contextual_row = row.model_copy(update={"owner_scope": owner_scope})
+    contextual_graph = graph.model_copy(update={
+        "row_hypotheses": tuple(
+            contextual_row if item.hypothesis_id == row.hypothesis_id else item
+            for item in graph.row_hypotheses
+        ),
+    })
+
+    specs = _geometry_seed_specs(
+        spatial_map, contextual_graph, candidate_set, resolution
+    )
+
+    assert any(spec["candidate_id"] != row.hypothesis_id for spec in specs)
+    assert not any(
+        spec["geometry_kind"] == "row_hypothesis"
+        and spec["candidate_id"] == row.hypothesis_id
+        for spec in specs
+    )
+
+
+def test_identical_geometry_in_distinct_owners_never_shares_a_seed(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "overlapping-owner-geometry.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=320, height=140)
+    page.insert_text((32, 52), "x = 1", fontsize=12)
+    page.insert_text((32, 52), "x = 1", fontsize=12)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=False)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    resolution = resolve_notation_candidates(spatial_map, graph, candidate_set)
+    owner_by_observation = {
+        item.observation_id: item for item in graph.owner_attributions
+    }
+    coincident_pairs = [
+        (left.observation_id, right.observation_id)
+        for index, left in enumerate(spatial_map.observations)
+        for right in spatial_map.observations[index + 1:]
+        if left.kind == "text_character"
+        and right.kind == "text_character"
+        and left.text == right.text
+        and left.bounds == right.bounds
+        and owner_by_observation[left.observation_id].owner_path
+        != owner_by_observation[right.observation_id].owner_path
+    ]
+    assert coincident_pairs
+
+    specs = _geometry_seed_specs(
+        spatial_map, graph, candidate_set, resolution
+    )
+
+    for spec in specs:
+        owner_key = tuple(
+            (item.element_id, item.element_type) for item in spec["owner_path"]
+        )
+        assert all(
+            owner_by_observation[observation_id].status == "attributed"
+            and tuple(
+                (item.element_id, item.element_type)
+                for item in owner_by_observation[observation_id].owner_path
+            ) == owner_key
+            for observation_id in spec["source_observation_ids"]
+        )
+    assert not any(
+        left_id in spec["source_observation_ids"]
+        and right_id in spec["source_observation_ids"]
+        for spec in specs
+        for left_id, right_id in coincident_pairs
+    )
+
+
+def test_geometry_request_spans_multiple_rows_and_regions_with_one_owner_and_frame(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "multi-row-scope.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=320, height=180)
+    page.insert_text((32, 52), "x = 1", fontsize=12)
+    page.insert_text((32, 112), "y = 2", fontsize=12)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    resolution = resolve_notation_candidates(spatial_map, graph, candidate_set)
+    observation_by_id = {
+        item.observation_id: item for item in spatial_map.observations
+    }
+    region_ids_by_observation: dict[str, set[str]] = defaultdict(set)
+    for observation_id, reference in graph.observation_page_regions:
+        region_ids_by_observation[observation_id].add(reference.region_candidate_id)
+    text_row_members = [
+        (row, observation_by_id[observation_id])
+        for row in graph.row_hypotheses
+        for observation_id in row.member_observation_ids
+        if observation_id in observation_by_id
+        and observation_by_id[observation_id].kind == "text_character"
+        and region_ids_by_observation.get(observation_id)
+    ]
+    pair = next(
+        (
+            (left_row, left_observation, right_row, right_observation)
+            for left_row, left_observation in text_row_members
+            for right_row, right_observation in text_row_members
+            if left_row.hypothesis_id != right_row.hypothesis_id
+            and left_observation.coordinate_space == right_observation.coordinate_space
+            and region_ids_by_observation[left_observation.observation_id].isdisjoint(
+                region_ids_by_observation[right_observation.observation_id]
+            )
+        ),
+        None,
+    )
+    assert pair is not None
+    _left_row, left_observation, _right_row, right_observation = pair
+    token_by_observation = {
+        observation_id: token
+        for token in candidate_set.tokens
+        for observation_id in token.source_observation_ids
+    }
+    base_token = token_by_observation[left_observation.observation_id]
+    script_token = token_by_observation[right_observation.observation_id]
+    base_candidate = NeutralScriptBaseCandidate(
+        candidate_id="b" * 64,
+        token_ids=(base_token.token_id,),
+        source_observation_ids=(left_observation.observation_id,),
+        candidate_edge_ids=("c" * 64,),
+        relative_position="raised",
+    )
+    script_candidate = NeutralScriptAttachmentCandidate(
+        candidate_id="a" * 64,
+        owner_path=base_token.owner_path,
+        script_token_ids=(script_token.token_id,),
+        script_observation_ids=(right_observation.observation_id,),
+        position="raised",
+        coordinate_space=left_observation.coordinate_space,
+        writing_direction=(1.0, 0.0),
+        disposition="candidate",
+        base_candidates=(base_candidate,),
+        rule_id="test_source_order_candidate",
+        reason="test-only source-backed hypothesis across two rows",
+    )
+    resolution = resolution.model_copy(update={
+        "script_attachment_candidates": (
+            *resolution.script_attachment_candidates, script_candidate,
+        ),
+    })
+
+    result = reconstruct_notation_jointly(
+        spatial_map, graph, candidate_set, resolution
+    )
+
+    request = next(
+        item for item in result.geometry_seeded_parse_requests
+        if item.geometry_candidate_id == script_candidate.candidate_id
+        and item.component_role == "attachment"
+    )
+    assert len(request.row_hypothesis_ids) >= 2
+    assert len(request.page_region_candidate_ids) >= 2
+    assert request.coordinate_space == left_observation.coordinate_space
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    assert request.token_ids == tuple(sorted(
+        request.token_ids,
+        key=lambda token_id: (tokens_by_id[token_id].source_order_start, token_id),
+    ))
+
+
+def test_geometry_request_budget_retains_processed_requests_and_marks_partial_coverage(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "bounded-region-requests.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=320, height=180)
+    page.insert_text((32, 52), "x = 1", fontsize=12)
+    page.insert_text((32, 112), "y = 2", fontsize=12)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    resolution = resolve_notation_candidates(spatial_map, graph, candidate_set)
+    assert len(_geometry_seed_specs(
+        spatial_map, graph, candidate_set, resolution
+    )) > 1
+
+    result = reconstruct_notation_jointly(
+        spatial_map,
+        graph,
+        candidate_set,
+        resolution,
+        max_geometry_seeded_parse_requests=1,
+    )
+
+    assert len(result.geometry_seeded_parse_requests) == 1
+    assert result.unprocessed_geometry_candidate_ids
+    assert result.resource_limit_exceeded
+    assert result.region_coverage_disposition == "partial"
+    assert "region_hypothesis_budget_exhausted" in result.region_coverage_reasons
+
+
+def test_region_coverage_is_unavailable_without_blocking_local_candidates(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map).model_copy(update={
+        "disposition": "observation_unavailable",
+        "traversal": PageLayoutTraversal(disposition="observation_unavailable"),
+    })
+
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+
+    assert graph.candidates
+    assert graph.scope_qualification.region_coverage_disposition == "unavailable"
+    assert "layout_observation_unavailable" in graph.scope_qualification.region_coverage_reasons
+    assert graph.scope_qualification.global_resolution_eligible
+
+
+def test_row_budget_exhaustion_preserves_emitted_hypotheses_and_marks_partial_coverage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    baseline = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    assert baseline.row_hypotheses
+    processed_row = baseline.row_hypotheses[0]
+    report = _relationship_enumeration_report(
+        spatial_map,
+        producer_id="notation_row_hypotheses",
+        attempted_count=11,
+        emitted_candidate_ids=(processed_row.hypothesis_id,),
+        last_examined_candidate_key=processed_row.member_observation_ids,
+        next_unprocessed_candidate_key=("frontier",),
+        limit_value=10,
+        complete=False,
+        reason_code="row_hypothesis_budget_exhausted",
+    )
+
+    def exhaust_row_budget(*_args, **_kwargs):
+        raise NotationEnumerationLimitError(
+            report, partial_results=(processed_row,)
+        )
+
+    monkeypatch.setattr(
+        "learning_platform.pipeline.v1.specialists.notation_relationships._row_hypotheses_for_group",
+        exhaust_row_budget,
+    )
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+
+    assert processed_row.hypothesis_id in {
+        item.hypothesis_id for item in graph.row_hypotheses
+    }
+    incomplete = next(
+        item for item in graph.enumeration_reports
+        if item.producer_id == "notation_row_hypotheses"
+    )
+    assert not incomplete.complete
+    assert incomplete.next_unprocessed_candidate_key == ("frontier",)
+    assert graph.scope_qualification.region_coverage_disposition == "partial"
+    assert "region_hypothesis_budget_exhausted" in graph.scope_qualification.region_coverage_reasons
+
+
+def test_relationship_graph_membership_is_deterministic_under_shuffled_inputs(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    baseline = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    baseline_candidates = build_notation_candidate_set(spatial_map, baseline)
+    baseline_resolution = resolve_notation_candidates(
+        spatial_map, baseline, baseline_candidates
+    )
+    baseline_reconstruction = reconstruct_notation_jointly(
+        spatial_map, baseline, baseline_candidates, baseline_resolution
+    )
+    shuffled_spatial_map = spatial_map.model_copy(update={
+        "observations": tuple(reversed(spatial_map.observations)),
+    })
+    shuffled_layout_map = layout_map.model_copy(update={
+        "spatial_elements": tuple(reversed(layout_map.spatial_elements)),
+        "observation_accounting": tuple(reversed(layout_map.observation_accounting)),
+    })
+
+    shuffled = build_notation_relationship_graph(
+        shuffled_spatial_map, document, layout_map=shuffled_layout_map
+    )
+    shuffled_candidates = build_notation_candidate_set(shuffled_spatial_map, shuffled)
+    shuffled_resolution = resolve_notation_candidates(
+        shuffled_spatial_map, shuffled, shuffled_candidates
+    )
+    shuffled_reconstruction = reconstruct_notation_jointly(
+        shuffled_spatial_map, shuffled, shuffled_candidates, shuffled_resolution
+    )
+
+    assert shuffled.graph_id == baseline.graph_id
+    assert shuffled.observation_page_regions == baseline.observation_page_regions
+    assert shuffled.row_hypotheses == baseline.row_hypotheses
+    assert shuffled_candidates == baseline_candidates
+    assert (
+        shuffled_reconstruction.geometry_seeded_parse_requests
+        == baseline_reconstruction.geometry_seeded_parse_requests
+    )
+    baseline_joint_nodes = tuple(sorted(
+        (
+            node.model_dump(mode="json")
+            for artifact in baseline_reconstruction.artifacts
+            if artifact.joint_graph is not None
+            for node in artifact.joint_graph.nodes
+        ),
+        key=lambda item: item["node_id"],
+    ))
+    shuffled_joint_nodes = tuple(sorted(
+        (
+            node.model_dump(mode="json")
+            for artifact in shuffled_reconstruction.artifacts
+            if artifact.joint_graph is not None
+            for node in artifact.joint_graph.nodes
+        ),
+        key=lambda item: item["node_id"],
+    ))
+    assert shuffled_joint_nodes == baseline_joint_nodes

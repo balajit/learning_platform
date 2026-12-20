@@ -205,3 +205,7 @@ No tests were run for this review because the deliverable changes design documen
 Start implementation with Wave 0 contract lock, then Wave 1. Do not begin G09/G10 or G12 while G01/G02/G03/G05/G07/G08/G11 are still moving. This ordering minimizes rework because it stabilizes source identity and geometry first, scope and ownership second, grammar roles third, structure producers fourth, and joint adjudication last.
 
 The target is a faithful source reconstruction with explicit uncertainty—not the largest possible set of recognized symbols. When evidence is insufficient, preserving the original material and exposing an honest unresolved state is more faithful than guessing.
+
+## 9. Wave 2 execution update — 2026-12-19
+
+G05 runtime implementation and its adversarial tests are in the current change set and are committed as a separate workstream before G07 begins. The relationship specialist test file passes locally (**99 passed, 6 warnings**); the reconstruction specialist test file passes locally (**4 passed, 6 warnings**) after a stale test expectation was aligned with the active equation-equality production. Ruff, compile checks, and `git diff --check` pass. The scoped mypy run is not green (106 errors across 12 specialist files), and remote CI is pending because this change set has not been pushed. G07 remains not started and is the next authorized workstream after the G05 commit. No production qualification, G16 closure, or broader Wave 2 qualification is claimed.

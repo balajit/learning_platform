@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from typing import Literal
+from typing import Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -18,21 +18,23 @@ from learning_platform.models.v1.notation import (
     NotationArtifact,
     NotationConstraint,
     NotationExpressionNode,
-    NotationInterpretation,
     NotationGeometryParseRoot,
+    NotationInterpretation,
     NotationJointGraph,
     NotationJointGraphEdge,
     NotationJointGraphNode,
-    NotationOwnerReference as CanonicalNotationOwnerReference,
     NotationProjection,
     NotationSourceRange,
     NotationSourceReference,
 )
+from learning_platform.models.v1.notation import (
+    NotationOwnerReference as CanonicalNotationOwnerReference,
+)
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
+    TOKEN_RULE_VERSION,
     NotationCandidate,
     NotationCandidateSet,
     NotationToken,
-    TOKEN_RULE_VERSION,
 )
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     PageSpatialMap,
@@ -44,28 +46,54 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
     parse_alternative_dict,
     parse_notation_tokens,
 )
+from learning_platform.pipeline.v1.specialists.notation_policy import (
+    NotationPolicyContext,
+    NotationPolicyManifest,
+)
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
-    NotationOwnerReference,
-    NotationRelationshipGraph,
     RELATIONSHIP_RULE_VERSION,
+    NotationOwnerReference,
+    NotationPageRegionReference,
+    NotationRelationshipGraph,
     require_global_resolution_scope,
 )
 from learning_platform.pipeline.v1.specialists.notation_resolver import (
     NotationResolutionResult,
     ResolvedNotationStructure,
-    RESOLVER_RULE_VERSION,
-)
-from learning_platform.pipeline.v1.specialists.notation_policy import (
-    NotationPolicyContext,
-    NotationPolicyManifest,
 )
 
 RECONSTRUCTION_PRODUCER = "notation_joint_reconstruction"
-RECONSTRUCTION_RULE_VERSION = "1.5"
+RECONSTRUCTION_RULE_VERSION = "1.6"
 MAX_GEOMETRY_SEEDED_PARSE_REQUESTS = 128
 MAX_GEOMETRY_SEEDED_PARSE_TOKENS = 64
 MAX_JOINT_GRAPH_NODES = 4096
 MAX_JOINT_GRAPH_EDGES = 16_384
+
+
+class GeometrySeedSpec(TypedDict):
+    candidate_id: str
+    geometry_kind: str
+    owner_path: tuple[NotationOwnerReference, ...]
+    component_role: str
+    coordinate_space: str
+    page_region_candidate_ids: tuple[str, ...]
+    row_hypothesis_ids: tuple[str, ...]
+    source_observation_ids: tuple[str, ...]
+    token_ids: tuple[str, ...]
+
+
+class JointGeometrySpec(TypedDict):
+    candidate_id: str
+    geometry_kind: str
+    status: str
+    source_observation_ids: tuple[str, ...]
+    source_token_ids: tuple[str, ...]
+    evidence_ids: tuple[str, ...]
+    role: str
+    source_object: object | None
+    page_region_candidate_ids: tuple[str, ...]
+    row_hypothesis_ids: tuple[str, ...]
+    coordinate_space: str | None
 
 
 def _digest(value: object) -> str:
@@ -99,6 +127,9 @@ class GeometrySeededParseRequest(BaseModel):
     request_id: str = Field(min_length=64, max_length=64)
     geometry_candidate_id: str = Field(min_length=64, max_length=64)
     owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
+    page_region_candidate_ids: tuple[str, ...] = ()
+    row_hypothesis_ids: tuple[str, ...] = ()
+    coordinate_space: str | None = None
     token_ids: tuple[str, ...] = Field(min_length=1)
     outcome: Literal["parsed", "no_match", "resource_limit_exceeded", "unavailable"]
     parse_alternatives: tuple[dict[str, object], ...] = ()
@@ -115,6 +146,16 @@ class GeometrySeededParseRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_request(self) -> GeometrySeededParseRequest:
+        for name, values in (
+            ("page region", self.page_region_candidate_ids),
+            ("row hypothesis", self.row_hypothesis_ids),
+        ):
+            if tuple(sorted(values)) != values or len(set(values)) != len(values):
+                raise ValueError(f"geometry-seeded {name} IDs must be unique and sorted")
+            if any(len(item) != 64 for item in values):
+                raise ValueError(f"geometry-seeded {name} IDs must be SHA-256 identities")
+        if self.coordinate_space is None or not self.coordinate_space.strip():
+            raise ValueError("geometry-seeded requests require one coordinate-space identity")
         if len(set(self.token_ids)) != len(self.token_ids):
             raise ValueError("geometry-seeded parse request token IDs must be unique")
         if len(set(self.source_observation_ids)) != len(self.source_observation_ids):
@@ -141,6 +182,8 @@ class JointNotationReconstructionResult(BaseModel):
     policy_context_digest: str = Field(min_length=64, max_length=64)
     policy_manifest_sha256: str = Field(min_length=64, max_length=64)
     effective_policy_digests: tuple[str, ...] = ()
+    region_coverage_disposition: Literal["complete", "partial", "unavailable"] = "complete"
+    region_coverage_reasons: tuple[str, ...] = ()
     artifacts: tuple[NotationArtifact, ...] = ()
     geometry_seeded_parse_requests: tuple[GeometrySeededParseRequest, ...] = ()
     unprocessed_geometry_candidate_ids: tuple[str, ...] = ()
@@ -150,6 +193,16 @@ class JointNotationReconstructionResult(BaseModel):
 
     @model_validator(mode="after")
     def validate_reconstruction(self) -> JointNotationReconstructionResult:
+        if tuple(sorted(set(self.region_coverage_reasons))) != self.region_coverage_reasons:
+            raise ValueError("reconstruction region coverage reasons must be unique and sorted")
+        if self.region_coverage_disposition == "complete" and self.region_coverage_reasons:
+            raise ValueError("complete reconstruction region coverage cannot retain reasons")
+        if self.region_coverage_disposition == "partial" and not self.region_coverage_reasons:
+            raise ValueError("partial reconstruction region coverage requires a reason")
+        if self.region_coverage_disposition == "unavailable" and (
+            "layout_observation_unavailable" not in self.region_coverage_reasons
+        ):
+            raise ValueError("unavailable reconstruction coverage requires unavailable layout evidence")
         artifact_ids = [item.artifact_id for item in self.artifacts]
         request_ids = [item.request_id for item in self.geometry_seeded_parse_requests]
         if len(artifact_ids) != len(set(artifact_ids)):
@@ -746,6 +799,7 @@ def _build_geometry_parse_roots(
 def _build_joint_graph(
     candidate: NotationCandidate,
     *,
+    spatial_map: PageSpatialMap,
     candidate_tokens: Sequence[NotationToken],
     candidate_set: NotationCandidateSet,
     relationship_graph: NotationRelationshipGraph,
@@ -760,6 +814,78 @@ def _build_joint_graph(
     for token in candidate_set.tokens:
         for observation_id in token.source_observation_ids:
             observation_to_token_ids.setdefault(observation_id, []).append(token.token_id)
+
+    observation_by_id = {
+        item.observation_id: item for item in spatial_map.observations
+    }
+    owner_by_observation = {
+        item.observation_id: item for item in relationship_graph.owner_attributions
+    }
+    region_ids_by_observation: dict[str, set[str]] = {}
+    for observation_id, reference in relationship_graph.observation_page_regions:
+        region_ids_by_observation.setdefault(observation_id, set()).add(
+            reference.region_candidate_id
+        )
+    row_by_id = {
+        item.hypothesis_id: item for item in relationship_graph.row_hypotheses
+    }
+    row_ids_by_observation: dict[str, set[str]] = {}
+    for row in relationship_graph.row_hypotheses:
+        for observation_id in row.member_observation_ids:
+            row_ids_by_observation.setdefault(observation_id, set()).add(
+                row.hypothesis_id
+            )
+
+    def node_provenance(
+        source_observation_ids: Sequence[str],
+        node_owner_path: Sequence[NotationOwnerReference],
+    ) -> tuple[tuple[str, ...], tuple[str, ...], str | None]:
+        expected_owner = _owner_key(node_owner_path)
+        selected_ids = tuple(sorted(set(source_observation_ids)))
+        eligible_ids = tuple(
+            observation_id for observation_id in selected_ids
+            if (attribution := owner_by_observation.get(observation_id)) is not None
+            and attribution.status == "attributed"
+            and _owner_key(attribution.owner_path) == expected_owner
+        )
+        region_ids = tuple(sorted({
+            region_id
+            for observation_id in eligible_ids
+            for region_id in region_ids_by_observation.get(observation_id, ())
+        }))
+        observation_spaces = {
+            observation_by_id[observation_id].coordinate_space
+            for observation_id in eligible_ids
+            if observation_id in observation_by_id
+        }
+        coordinate_space: str | None = None
+        if (
+            len(eligible_ids) == len(selected_ids)
+            and len(observation_spaces) == 1
+            and None not in observation_spaces
+        ):
+            only_coordinate_space = next(iter(observation_spaces))
+            if isinstance(only_coordinate_space, str):
+                coordinate_space = only_coordinate_space
+        eligible_row_ids: set[str] = set()
+        if coordinate_space is not None:
+            for observation_id in eligible_ids:
+                for row_id in row_ids_by_observation.get(observation_id, ()):
+                    row = row_by_id.get(row_id)
+                    if (
+                        row is not None
+                        and row.owner_scope == "single_owner"
+                        and row.coordinate_space == coordinate_space
+                        and all(
+                            (attribution := owner_by_observation.get(member_id)) is not None
+                            and attribution.status == "attributed"
+                            and _owner_key(attribution.owner_path) == expected_owner
+                            for member_id in row.member_observation_ids
+                        )
+                    ):
+                        eligible_row_ids.add(row_id)
+        row_ids = tuple(sorted(eligible_row_ids))
+        return region_ids, row_ids, coordinate_space
 
     nodes_by_id: dict[str, NotationJointGraphNode] = {}
     edges_by_id: dict[str, NotationJointGraphEdge] = {}
@@ -779,15 +905,32 @@ def _build_joint_graph(
         evidence_ids: Sequence[str] = (),
         parse_request_ids: Sequence[str] = (),
         grammar_root_node_ids: Sequence[str] = (),
+        page_region_candidate_ids: Sequence[str] | None = None,
+        row_hypothesis_ids: Sequence[str] | None = None,
+        coordinate_space: str | None = None,
     ) -> str:
         selected_token_ids = tuple(sorted(
             set(source_token_ids).intersection(candidate_token_ids)
         ))
         selected_observation_ids = tuple(sorted(set(source_observation_ids)))
+        inferred_region_ids, inferred_row_ids, inferred_coordinate_space = node_provenance(
+            selected_observation_ids, candidate.owner_path
+        )
+        selected_region_ids = tuple(sorted(set(
+            inferred_region_ids if page_region_candidate_ids is None
+            else page_region_candidate_ids
+        )))
+        selected_row_ids = tuple(sorted(set(
+            inferred_row_ids if row_hypothesis_ids is None else row_hypothesis_ids
+        )))
+        selected_coordinate_space = coordinate_space or inferred_coordinate_space
         node_id = _digest({
             "kind": kind,
             "identity": dict(identity),
             "owner_path": _owner_key(candidate.owner_path),
+            "coordinate_space": selected_coordinate_space,
+            "page_region_candidate_ids": selected_region_ids,
+            "row_hypothesis_ids": selected_row_ids,
         })
         allowed_statuses = {
             "candidate", "accepted", "ambiguous", "unresolved", "rejected",
@@ -799,6 +942,9 @@ def _build_joint_graph(
             node_id=node_id,
             kind=kind,
             owner_path=owner_path,
+            page_region_candidate_ids=selected_region_ids,
+            row_hypothesis_ids=selected_row_ids,
+            coordinate_space=selected_coordinate_space,
             source_token_ids=selected_token_ids,
             source_observation_ids=selected_observation_ids,
             status=normalized_status,  # type: ignore[arg-type]
@@ -895,7 +1041,7 @@ def _build_joint_graph(
     for request in geometry_requests:
         request_by_candidate.setdefault(request.geometry_candidate_id, []).append(request)
 
-    geometry_specs: list[dict[str, object]] = []
+    geometry_specs: list[JointGeometrySpec] = []
 
     def add_geometry_spec(
         candidate_id: str,
@@ -917,6 +1063,9 @@ def _build_joint_graph(
             source_owner_path = getattr(source_object, "owner_path", ())
             if source_owner_path and _owner_key(source_owner_path) != _owner_key(candidate.owner_path):
                 return
+        region_ids, row_ids, coordinate_space = node_provenance(
+            selected_observations, candidate.owner_path
+        )
         geometry_specs.append({
             "candidate_id": candidate_id,
             "geometry_kind": geometry_kind,
@@ -926,6 +1075,9 @@ def _build_joint_graph(
             "evidence_ids": tuple(sorted(set(evidence_ids))),
             "role": role,
             "source_object": source_object,
+            "page_region_candidate_ids": region_ids,
+            "row_hypothesis_ids": row_ids,
+            "coordinate_space": coordinate_space,
         })
 
     for relation in relationship_graph.candidates:
@@ -1121,23 +1273,23 @@ def _build_joint_graph(
 
     geometry_node_ids: list[str] = []
     geometry_node_to_candidate_id: dict[str, str] = {}
-    geometry_node_to_spec: dict[str, dict[str, object]] = {}
+    geometry_node_to_spec: dict[str, JointGeometrySpec] = {}
     unprocessed = list(unprocessed_candidate_ids)
     resource_limited = False
     geometry_specs.sort(key=lambda item: (
-        str(item["geometry_kind"]),
-        str(item["candidate_id"]),
-        str(item["role"]),
-        tuple(item["source_token_ids"]),
+        item["geometry_kind"],
+        item["candidate_id"],
+        item["role"],
+        item["source_token_ids"],
     ))
     for spec in geometry_specs:
         if len(nodes_by_id) >= MAX_JOINT_GRAPH_NODES:
             resource_limited = True
             unprocessed.append(str(spec["candidate_id"]))
             continue
-        candidate_id = str(spec["candidate_id"])
-        geometry_kind = str(spec["geometry_kind"])
-        spec_token_scope = set(spec["source_token_ids"])  # type: ignore[arg-type]
+        candidate_id = spec["candidate_id"]
+        geometry_kind = spec["geometry_kind"]
+        spec_token_scope = set(spec["source_token_ids"])
         relevant_requests = tuple(
             item for item in request_by_candidate.get(candidate_id, ())
             if item.geometry_kind == geometry_kind
@@ -1155,22 +1307,25 @@ def _build_joint_graph(
             identity={
                 "candidate_id": candidate_id,
                 "geometry_kind": geometry_kind,
-                "role": str(spec["role"]),
+                "role": spec["role"],
             },
-            source_token_ids=spec["source_token_ids"],  # type: ignore[arg-type]
-            source_observation_ids=spec["source_observation_ids"],  # type: ignore[arg-type]
-            status=str(spec["status"]),
+            source_token_ids=spec["source_token_ids"],
+            source_observation_ids=spec["source_observation_ids"],
+            status=spec["status"],
             geometry_kind=geometry_kind,
-            role=str(spec["role"]),
-            evidence_ids=spec["evidence_ids"],  # type: ignore[arg-type]
+            role=spec["role"],
+            evidence_ids=spec["evidence_ids"],
             parse_request_ids=request_ids,
             grammar_root_node_ids=grammar_root_ids,
+            page_region_candidate_ids=spec["page_region_candidate_ids"],
+            row_hypothesis_ids=spec["row_hypothesis_ids"],
+            coordinate_space=spec["coordinate_space"],
         )
         geometry_node_ids.append(node_id)
         geometry_node_to_candidate_id[node_id] = candidate_id
         geometry_node_to_spec[node_id] = spec
-        for token_id in spec["source_token_ids"]:  # type: ignore[union-attr]
-            token_node_id = token_node_ids.get(str(token_id))
+        for token_id in spec["source_token_ids"]:
+            token_node_id = token_node_ids.get(token_id)
             if token_node_id is not None:
                 add_edge(
                     node_id,
@@ -1226,6 +1381,9 @@ def _build_joint_graph(
                 role=f"geometry_component:{request.component_role}",
                 evidence_ids=(request.request_id, *production_ids, parser_root_id),
                 grammar_root_node_ids=(stable_root_id,),
+                page_region_candidate_ids=request.page_region_candidate_ids,
+                row_hypothesis_ids=request.row_hypothesis_ids,
+                coordinate_space=request.coordinate_space,
             )
             request_grammar_nodes[(request.request_id, stable_root_id)] = grammar_node_id
             for token_id in request.token_ids:
@@ -1473,6 +1631,7 @@ def _make_artifact(
         status = candidate.outcome
     joint_graph = _build_joint_graph(
         candidate,
+        spatial_map=spatial_map,
         candidate_tokens=candidate_tokens,
         candidate_set=candidate_set,
         relationship_graph=relationship_graph,
@@ -1572,7 +1731,7 @@ def _geometry_seed_specs(
     relationship_graph: NotationRelationshipGraph,
     candidate_set: NotationCandidateSet,
     resolution_result: NotationResolutionResult,
-) -> tuple[dict[str, object], ...]:
+) -> tuple[GeometrySeedSpec, ...]:
     tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
     observation_to_tokens: dict[str, list[str]] = {}
     for token in candidate_set.tokens:
@@ -1590,8 +1749,56 @@ def _geometry_seed_specs(
     owner_by_observation = {
         item.observation_id: item for item in relationship_graph.owner_attributions
     }
-    specs: list[dict[str, object]] = []
-    seen: set[tuple[str, str, str, tuple[str, ...], tuple[str, ...]]] = set()
+    observation_by_id = {
+        item.observation_id: item for item in spatial_map.observations
+    }
+    region_references_by_observation: dict[
+        str, list[NotationPageRegionReference]
+    ] = {}
+    for observation_id, reference in relationship_graph.observation_page_regions:
+        region_references_by_observation.setdefault(observation_id, []).append(reference)
+    row_by_id = {
+        item.hypothesis_id: item for item in relationship_graph.row_hypotheses
+    }
+    row_ids_by_observation: dict[str, set[str]] = {}
+    for row in relationship_graph.row_hypotheses:
+        for observation_id in row.member_observation_ids:
+            row_ids_by_observation.setdefault(observation_id, set()).add(
+                row.hypothesis_id
+            )
+    eligible_row_cache: dict[
+        tuple[str, tuple[tuple[str, str], ...]], bool
+    ] = {}
+
+    def row_is_seedable(
+        row_id: str,
+        expected_owner: tuple[tuple[str, str], ...],
+        coordinate_space: str,
+    ) -> bool:
+        cache_key = (row_id, expected_owner)
+        cached = eligible_row_cache.get(cache_key)
+        if cached is not None:
+            row = row_by_id.get(row_id)
+            return bool(cached and row is not None and row.coordinate_space == coordinate_space)
+        row = row_by_id.get(row_id)
+        eligible = bool(
+            row is not None
+            and row.owner_scope == "single_owner"
+            and row.coordinate_space == coordinate_space
+            and all(
+                (attribution := owner_by_observation.get(member_id)) is not None
+                and attribution.status == "attributed"
+                and _owner_key(attribution.owner_path) == expected_owner
+                and (observation := observation_by_id.get(member_id)) is not None
+                and observation.coordinate_space == coordinate_space
+                for member_id in row.member_observation_ids
+            )
+        )
+        eligible_row_cache[cache_key] = eligible
+        return eligible
+
+    specs: list[GeometrySeedSpec] = []
+    seen: set[tuple[object, ...]] = set()
 
     def add(
         candidate_id: str,
@@ -1600,6 +1807,7 @@ def _geometry_seed_specs(
         component_role: str,
         observation_ids: Sequence[str],
         token_ids: Sequence[str] | None = None,
+        coordinate_space: str | None = None,
     ) -> None:
         selected_token_ids = tuple(sorted(
             set(token_ids or (
@@ -1623,9 +1831,56 @@ def _geometry_seed_specs(
         observation_tuple = tuple(sorted(
             set(observation_ids).union(observations_for_tokens(selected_token_ids))
         ))
+        expected_owner = _owner_key(owner_path)
+        candidate_observations = tuple(
+            observation_by_id.get(observation_id)
+            for observation_id in observation_tuple
+        )
+        selected_attributions = [
+            owner_by_observation.get(observation_id)
+            for observation_id in observation_tuple
+        ]
+        if any(
+            observation is None
+            or attribution is None
+            or attribution.status != "attributed"
+            or _owner_key(attribution.owner_path) != expected_owner
+            for observation, attribution in zip(
+                candidate_observations, selected_attributions, strict=True
+            )
+        ):
+            return
+        selected_observations = tuple(
+            observation for observation in candidate_observations
+            if observation is not None
+        )
+        if any(item.coordinate_space is None for item in selected_observations):
+            return
+        coordinate_spaces = {
+            item.coordinate_space for item in selected_observations
+            if item.coordinate_space is not None
+        }
+        if len(coordinate_spaces) != 1:
+            return
+        observed_coordinate_space = next(iter(coordinate_spaces))
+        if coordinate_space is not None and coordinate_space != observed_coordinate_space:
+            return
+        coordinate_space = observed_coordinate_space
+        page_region_candidate_ids = tuple(sorted({
+            reference.region_candidate_id
+            for observation_id in observation_tuple
+            for reference in region_references_by_observation.get(observation_id, ())
+        }))
+        eligible_row_ids: set[str] = set()
+        for observation_id in observation_tuple:
+            for row_id in row_ids_by_observation.get(observation_id, ()):
+                if row_is_seedable(row_id, expected_owner, coordinate_space):
+                    eligible_row_ids.add(row_id)
+        row_hypothesis_ids = tuple(sorted(eligible_row_ids))
         key = (
             candidate_id, geometry_kind, component_role,
-            selected_token_ids, observation_tuple,
+            expected_owner, coordinate_space, page_region_candidate_ids,
+            row_hypothesis_ids, selected_token_ids, observation_tuple,
         )
         if key in seen:
             return
@@ -1635,6 +1890,9 @@ def _geometry_seed_specs(
             "geometry_kind": geometry_kind,
             "owner_path": tuple(owner_path),
             "component_role": component_role,
+            "coordinate_space": coordinate_space,
+            "page_region_candidate_ids": page_region_candidate_ids,
+            "row_hypothesis_ids": row_hypothesis_ids,
             "source_observation_ids": observation_tuple,
             "token_ids": selected_token_ids,
         })
@@ -1651,6 +1909,7 @@ def _geometry_seed_specs(
             candidate.owner_path,
             "source",
             (candidate.source_observation_id,),
+            coordinate_space=candidate.coordinate_space,
         )
         add(
             candidate.candidate_id,
@@ -1658,6 +1917,7 @@ def _geometry_seed_specs(
             candidate.owner_path,
             "target",
             (candidate.target_observation_id,),
+            coordinate_space=candidate.coordinate_space,
         )
 
     for candidate in relationship_graph.page_geometry_candidates:
@@ -1674,6 +1934,7 @@ def _geometry_seed_specs(
             candidate.source_owner_path,
             "source",
             (candidate.source_observation_id,),
+            coordinate_space=candidate.coordinate_space,
         )
         add(
             candidate.candidate_id,
@@ -1681,6 +1942,7 @@ def _geometry_seed_specs(
             candidate.source_owner_path,
             "target",
             (candidate.target_observation_id,),
+            coordinate_space=candidate.coordinate_space,
         )
 
     for hypothesis in relationship_graph.row_hypotheses:
@@ -1705,6 +1967,7 @@ def _geometry_seed_specs(
                 owner_path,
                 "row_member",
                 group.member_observation_ids,
+                coordinate_space=hypothesis.coordinate_space,
             )
 
     for candidate in resolution_result.script_attachment_candidates:
@@ -1718,6 +1981,7 @@ def _geometry_seed_specs(
                 "base",
                 base.source_observation_ids,
                 base.token_ids,
+                coordinate_space=candidate.coordinate_space,
             )
             add(
                 candidate.candidate_id,
@@ -1726,6 +1990,7 @@ def _geometry_seed_specs(
                 "script",
                 candidate.script_observation_ids,
                 candidate.script_token_ids,
+                coordinate_space=candidate.coordinate_space,
             )
             add(
                 candidate.candidate_id,
@@ -1734,6 +1999,7 @@ def _geometry_seed_specs(
                 "attachment",
                 (*base.source_observation_ids, *candidate.script_observation_ids),
                 (*base.token_ids, *candidate.script_token_ids),
+                coordinate_space=candidate.coordinate_space,
             )
 
     # Geometry-first fraction operand hypotheses. A source-attributed drawing
@@ -1977,6 +2243,7 @@ def reconstruct_notation_jointly(
         if not item.base_candidates
     ]
     limited = False
+    geometry_request_budget_exceeded = False
     tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
     for seed in _geometry_seed_specs(
         spatial_map, relationship_graph, candidate_set, resolution_result
@@ -1991,6 +2258,7 @@ def reconstruct_notation_jointly(
             len(token_ids) > max_geometry_seeded_parse_tokens
         ):
             limited = True
+            geometry_request_budget_exceeded = True
             unprocessed.append(candidate_id)
             continue
         selected = tuple(tokens_by_id[item] for item in token_ids)
@@ -2004,6 +2272,13 @@ def reconstruct_notation_jointly(
             "geometry_candidate_id": candidate_id,
             "geometry_kind": geometry_kind,
             "component_role": component_role,
+            "owner_path": [
+                {"element_id": item.element_id, "element_type": item.element_type}
+                for item in owner_path
+            ],
+            "coordinate_space": seed["coordinate_space"],
+            "page_region_candidate_ids": list(seed["page_region_candidate_ids"]),
+            "row_hypothesis_ids": list(seed["row_hypothesis_ids"]),
             "source_observation_ids": list(source_observation_ids),
             "token_ids": list(token_ids),
             "grammar_version": GRAMMAR_VERSION,
@@ -2035,6 +2310,9 @@ def reconstruct_notation_jointly(
                 request_id=_digest(request_identity),
                 geometry_candidate_id=candidate_id,
                 owner_path=owner_path,
+                page_region_candidate_ids=tuple(seed["page_region_candidate_ids"]),
+                row_hypothesis_ids=tuple(seed["row_hypothesis_ids"]),
+                coordinate_space=str(seed["coordinate_space"]),
                 token_ids=token_ids,
                 outcome=outcome,  # type: ignore[arg-type]
                 parse_alternatives=alternatives,
@@ -2064,6 +2342,9 @@ def reconstruct_notation_jointly(
                 }),
                 geometry_candidate_id=candidate_id,
                 owner_path=owner_path,
+                page_region_candidate_ids=tuple(seed["page_region_candidate_ids"]),
+                row_hypothesis_ids=tuple(seed["row_hypothesis_ids"]),
+                coordinate_space=str(seed["coordinate_space"]),
                 token_ids=token_ids,
                 outcome="unavailable",
                 component_role=component_role,  # type: ignore[arg-type]
@@ -2085,6 +2366,20 @@ def reconstruct_notation_jointly(
         )
         for candidate in sorted(candidate_set.candidates, key=lambda item: item.candidate_id)
     )
+    joint_graph_budget_exceeded = any(
+        item.joint_graph is not None and item.joint_graph.resource_limit_exceeded
+        for item in artifacts
+    )
+    region_coverage_reasons = set(
+        relationship_graph.scope_qualification.region_coverage_reasons
+    )
+    if geometry_request_budget_exceeded or joint_graph_budget_exceeded:
+        region_coverage_reasons.add("region_hypothesis_budget_exhausted")
+    region_coverage_disposition = (
+        "unavailable"
+        if relationship_graph.scope_qualification.region_coverage_disposition == "unavailable"
+        else "partial" if region_coverage_reasons else "complete"
+    )
     payload = {
         "archive_id": spatial_map.archive_id,
         "source_index_sha256": spatial_map.source_index_sha256,
@@ -2095,13 +2390,12 @@ def reconstruct_notation_jointly(
         "policy_context_digest": policy_context.context_digest,
         "policy_manifest_sha256": policy_manifest.manifest_sha256,
         "effective_policy_digests": list(resolution_result.effective_policy_digests),
+        "region_coverage_disposition": region_coverage_disposition,
+        "region_coverage_reasons": sorted(region_coverage_reasons),
         "artifacts": [item.artifact_id for item in artifacts],
         "requests": [item.request_id for item in request_tuple],
         "unprocessed": sorted(set(unprocessed)),
-        "limited": limited or any(
-            item.joint_graph is not None and item.joint_graph.resource_limit_exceeded
-            for item in artifacts
-        ),
+        "limited": limited or joint_graph_budget_exceeded,
         "rule_version": RECONSTRUCTION_RULE_VERSION,
     }
     return JointNotationReconstructionResult(
@@ -2115,14 +2409,13 @@ def reconstruct_notation_jointly(
         policy_context_digest=policy_context.context_digest,
         policy_manifest_sha256=policy_manifest.manifest_sha256,
         effective_policy_digests=resolution_result.effective_policy_digests,
+        region_coverage_disposition=region_coverage_disposition,
+        region_coverage_reasons=tuple(sorted(region_coverage_reasons)),
         artifacts=artifacts,
         geometry_seeded_parse_requests=request_tuple,
         unprocessed_geometry_candidate_ids=tuple(sorted(set(unprocessed))),
         resource_limit_exceeded=(
-            limited or any(
-                item.joint_graph is not None and item.joint_graph.resource_limit_exceeded
-                for item in artifacts
-            )
+            limited or joint_graph_budget_exceeded
         ),
     )
 

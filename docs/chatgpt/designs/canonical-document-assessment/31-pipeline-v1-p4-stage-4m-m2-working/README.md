@@ -37,7 +37,9 @@ Latest G05 contract commit: `8c2580ec992e85a5dfbb6dda2f7e59e65cf9614e`. Latest G
 | [01 — Region hypotheses, admission and owner scope](G05/01-region-scope-contract.md) | Repository findings, ownership/region semantics, model extensions, bounded propagation algorithm, coverage disposition and worked examples |
 | [02 — Adversarial review and acceptance](G05/02-adversarial-review-and-acceptance.md) | Counterexamples, repository-aligned code sketches, test contracts and acceptance matrix |
 
-**Key decision:** page traversal/region coverage is not a global parse gate. Preserve the existing unresolved-traversal behavior; report incomplete region coverage separately. Canonical owner path and coordinate space remain hard boundaries. No application source changes or tests were run; empirical owner-association qualification remains an implementation gate.
+**Key decision:** page traversal/region coverage is not a global parse gate. Preserve the existing unresolved-traversal behavior; report incomplete region coverage separately. Canonical owner path and coordinate space remain hard boundaries.
+
+**Runtime status (2026-12-19):** G05 region/row provenance, separate coverage disposition, strict owner/coordinate request admission, deterministic request/node identity, and budget-frontier preservation are implemented in the existing pipelines. The relationship specialist file passes locally (**99 passed, 6 warnings**); the reconstruction specialist file passes locally (**4 passed, 6 warnings**) after correcting the stale `=` production expectation to `sd05.equation.equality.v1`. Ruff, compile checks, and `git diff --check` pass. Mypy remains red at 106 errors across 12 specialist files, and remote CI is pending. This does not claim G16, empirical owner qualification, or production readiness; G07 implementation remains gated on a separate G05 commit.
 
 ## Amendment contract
 

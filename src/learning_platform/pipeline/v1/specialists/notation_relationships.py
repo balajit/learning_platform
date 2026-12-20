@@ -6,19 +6,20 @@ recognize mathematical roles, select attachments, or mutate CanonicalDocument.
 from __future__ import annotations
 
 import hashlib
+import heapq
 import json
 import math
+from bisect import bisect_left
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from bisect import bisect_left
 from itertools import combinations
-import heapq
 from statistics import median
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from learning_platform.models.v1.document import CanonicalDocument, ElementType
+from learning_platform.models.v1.notation import NotationEnumerationReport
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     NotationEnumerationLimitError,
     ObservationCorrespondence,
@@ -26,12 +27,13 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     SpatialObservation,
     correlate_glyph_observations,
 )
-from learning_platform.models.v1.notation import NotationEnumerationReport
-from learning_platform.pipeline.v1.specialists.page_layout import PageLayoutMap
-
+from learning_platform.pipeline.v1.specialists.page_layout import (
+    PageLayoutMap,
+    PageLayoutSpatialElement,
+)
 
 RELATIONSHIP_PRODUCER = "notation_relationships"
-RELATIONSHIP_RULE_VERSION = "2.8"
+RELATIONSHIP_RULE_VERSION = "2.9"
 PAGE_Y_DOWN_COORDINATE_SPACE = "mupdf-top-left-y-down-unrotated"
 
 OwnerElementType = Literal["paragraph", "list_item", "table_cell", "equation", "page_root"]
@@ -56,7 +58,7 @@ _OWNER_TYPES: dict[ElementType, OwnerElementType] = {
 }
 _AGGREGATE_OBSERVATION_KINDS = {"text_block", "text_span"}
 
-SCOPE_QUALIFICATION_VERSION = "2.2"
+SCOPE_QUALIFICATION_VERSION = "2.3"
 
 
 class NotationOwnerReference(BaseModel):
@@ -130,11 +132,23 @@ class NotationScopeQualification(BaseModel):
     page_layout_traversal_disposition: Literal[
         "ordered", "partial", "unresolved", "observation_unavailable"
     ]
+    region_coverage_disposition: Literal["complete", "partial", "unavailable"] = "complete"
+    region_coverage_reasons: tuple[str, ...] = ()
     global_resolution_eligible: bool = True
     blocking_reasons: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def validate_scope_qualification(self) -> NotationScopeQualification:
+        if tuple(sorted(set(self.region_coverage_reasons))) != self.region_coverage_reasons:
+            raise ValueError("region coverage reasons must be unique and sorted")
+        if self.region_coverage_disposition == "complete" and self.region_coverage_reasons:
+            raise ValueError("complete region coverage cannot retain incompleteness reasons")
+        if self.region_coverage_disposition == "partial" and not self.region_coverage_reasons:
+            raise ValueError("partial region coverage requires an explicit reason")
+        if self.region_coverage_disposition == "unavailable" and (
+            "layout_observation_unavailable" not in self.region_coverage_reasons
+        ):
+            raise ValueError("unavailable region coverage requires unavailable layout evidence")
         if self.global_resolution_eligible:
             if self.blocking_reasons:
                 raise ValueError("eligible page and owner scope cannot retain blockers")
@@ -476,6 +490,7 @@ class RowHypothesis(BaseModel):
     writing_frame_id: str = Field(min_length=64, max_length=64)
     writing_frame_mode: Literal["provider_quad_common", "direction_only"]
     member_observation_ids: tuple[str, ...] = Field(min_length=2)
+    page_region_candidate_ids: tuple[str, ...] = ()
     interval_groups: tuple[RowIntervalGroup, ...] = Field(min_length=1)
     owner_scope: Literal["single_owner", "cross_owner", "contains_unattributed"] = "single_owner"
     pairwise_measurements: tuple[RowPairMeasurement, ...] = ()
@@ -487,6 +502,10 @@ class RowHypothesis(BaseModel):
     def validate_hypothesis(self) -> RowHypothesis:
         if tuple(sorted(set(self.member_observation_ids))) != self.member_observation_ids:
             raise ValueError("row hypothesis members must be unique and sorted")
+        if tuple(sorted(set(self.page_region_candidate_ids))) != self.page_region_candidate_ids:
+            raise ValueError("row page-region candidate IDs must be unique and sorted")
+        if any(len(item) != 64 for item in self.page_region_candidate_ids):
+            raise ValueError("row page-region candidate IDs must be SHA-256 identities")
         grouped_members = [
             observation_id
             for group in self.interval_groups
@@ -699,6 +718,9 @@ class NotationRelationshipGraph(BaseModel):
     candidates: tuple[NotationRelationshipCandidate, ...] = ()
     page_geometry_candidates: tuple[PageGeometryCandidate, ...] = ()
     row_hypotheses: tuple[RowHypothesis, ...] = ()
+    observation_page_regions: tuple[
+        tuple[str, NotationPageRegionReference], ...
+    ] = ()
     unowned_observation_ids: tuple[str, ...] = ()
     unmeasured_character_ids: tuple[str, ...] = ()
     measurement_dispositions: tuple[ScriptPositionMeasurementDisposition, ...] = ()
@@ -735,6 +757,17 @@ class NotationRelationshipGraph(BaseModel):
             "row_hypotheses": [
                 item.model_dump(mode="json")
                 for item in sorted(self.row_hypotheses, key=lambda value: value.hypothesis_id)
+            ],
+            "observation_page_regions": [
+                (observation_id, reference.model_dump(mode="json"))
+                for observation_id, reference in sorted(
+                    self.observation_page_regions,
+                    key=lambda item: (
+                        item[0], item[1].region_candidate_id,
+                        -1 if item[1].traversal_index is None else item[1].traversal_index,
+                        item[1].column_candidate_ids,
+                    ),
+                )
             ],
             "unowned_observation_ids": sorted(self.unowned_observation_ids),
             "unmeasured_character_ids": sorted(self.unmeasured_character_ids),
@@ -775,6 +808,29 @@ class NotationRelationshipGraph(BaseModel):
         attribution_by_id = {
             item.observation_id: item for item in self.owner_attributions
         }
+        membership_keys = [
+            (observation_id, reference.region_candidate_id)
+            for observation_id, reference in self.observation_page_regions
+        ]
+        expected_membership_order = tuple(sorted(
+            self.observation_page_regions,
+            key=lambda item: (
+                item[0], item[1].region_candidate_id,
+                -1 if item[1].traversal_index is None else item[1].traversal_index,
+                item[1].column_candidate_ids,
+            ),
+        ))
+        if self.observation_page_regions != expected_membership_order:
+            raise ValueError("observation-to-region memberships must be sorted")
+        if len(membership_keys) != len(set(membership_keys)):
+            raise ValueError("observation-to-region memberships must be unique")
+        if any(observation_id not in attribution_by_id for observation_id, _ in self.observation_page_regions):
+            raise ValueError("observation-to-region membership references an unknown observation")
+        page_regions_by_observation: dict[str, tuple[NotationPageRegionReference, ...]] = {}
+        for observation_id, reference in self.observation_page_regions:
+            page_regions_by_observation[observation_id] = (
+                *page_regions_by_observation.get(observation_id, ()), reference
+            )
         candidate_ids = [item.candidate_id for item in self.candidates]
         if len(candidate_ids) != len(set(candidate_ids)):
             raise ValueError("relationship graph contains duplicate candidate identities")
@@ -796,6 +852,13 @@ class NotationRelationshipGraph(BaseModel):
                 raise ValueError(
                     "page geometry candidate owner provenance differs from graph attribution"
                 )
+            if (
+                candidate.source_page_regions
+                != page_regions_by_observation.get(candidate.source_observation_id, ())
+                or candidate.target_page_regions
+                != page_regions_by_observation.get(candidate.target_observation_id, ())
+            ):
+                raise ValueError("page geometry region provenance differs from graph membership")
         row_ids = [item.hypothesis_id for item in self.row_hypotheses]
         if len(row_ids) != len(set(row_ids)):
             raise ValueError("relationship graph contains duplicate row hypotheses")
@@ -812,11 +875,6 @@ class NotationRelationshipGraph(BaseModel):
                 )
             ):
                 raise ValueError("row hypothesis differs from its common writing-frame evidence")
-            if row.owner_scope != "single_owner" or any(
-                attribution_by_id[item].owner_path != frame.owner_path
-                for item in row.member_observation_ids
-            ):
-                raise ValueError("writing-frame row hypotheses cannot cross canonical owners")
         for row in self.row_hypotheses:
             for observation_id in row.member_observation_ids:
                 row_membership_counts[observation_id] += 1
@@ -846,6 +904,13 @@ class NotationRelationshipGraph(BaseModel):
                 expected_owner_scope = "single_owner"
             if row.owner_scope != expected_owner_scope:
                 raise ValueError("row hypothesis owner scope differs from member attributions")
+            expected_region_ids = tuple(sorted({
+                reference.region_candidate_id
+                for observation_id in row.member_observation_ids
+                for reference in page_regions_by_observation.get(observation_id, ())
+            }))
+            if row.page_region_candidate_ids != expected_region_ids:
+                raise ValueError("row page-region IDs differ from member observation memberships")
         if tuple(sorted(self.correspondences, key=lambda item: item.correspondence_id)) != self.correspondences:
             raise ValueError("relationship graph correspondences must be sorted by identity")
         if tuple(sorted(self.unmatched_rawdict_observation_ids)) != self.unmatched_rawdict_observation_ids:
@@ -935,6 +1000,13 @@ class NotationRelationshipGraph(BaseModel):
                 raise ValueError(
                     "relationship candidate endpoints must share their attributed canonical owner"
                 )
+            if (
+                candidate.source_page_regions
+                != page_regions_by_observation.get(candidate.source_observation_id, ())
+                or candidate.target_page_regions
+                != page_regions_by_observation.get(candidate.target_observation_id, ())
+            ):
+                raise ValueError("relationship region provenance differs from graph membership")
         for position in self.script_positions:
             attribution = attribution_by_id.get(position.observation_id)
             if (
@@ -1987,6 +2059,7 @@ def _row_hypothesis_id(
     coordinate_space: str,
     writing_frame_id: str,
     member_ids: tuple[str, ...],
+    page_region_candidate_ids: tuple[str, ...],
 ) -> str:
     payload = {
         "archive_id": spatial_map.archive_id,
@@ -1995,6 +2068,7 @@ def _row_hypothesis_id(
         "coordinate_space": coordinate_space,
         "writing_frame_id": writing_frame_id,
         "member_observation_ids": member_ids,
+        "page_region_candidate_ids": page_region_candidate_ids,
         "rule_version": RELATIONSHIP_RULE_VERSION,
     }
     return hashlib.sha256(json.dumps(
@@ -2011,6 +2085,7 @@ def _row_hypotheses_for_group(
     prior_comparisons: int = 0,
     previous_hypothesis_ids: Sequence[str] = (),
     previous_last_examined_candidate_key: tuple[str, ...] | None = None,
+    region_ids_by_observation: Mapping[str, tuple[str, ...]],
 ) -> tuple[list[RowHypothesis], int]:
     """Build row cliques from one exact owner/region writing frame."""
     def normal_interval(
@@ -2100,7 +2175,9 @@ def _row_hypotheses_for_group(
             complete=False,
             reason_code="row_hypothesis_budget_exhausted",
         )
-        raise NotationEnumerationLimitError(report)
+        raise NotationEnumerationLimitError(
+            report, partial_results=tuple(hypotheses)
+        )
 
     index = 0
     while index < len(ordered):
@@ -2190,15 +2267,22 @@ def _row_hypotheses_for_group(
                 normal_interval_overlap_upper=overlap_upper,
                 disposition="confirmed" if overlap_lower > 0 else "ambiguous",
             ))
+        page_region_candidate_ids = tuple(sorted({
+            region_id
+            for observation_id in members
+            for region_id in region_ids_by_observation.get(observation_id, ())
+        }))
         hypotheses.append(RowHypothesis(
             hypothesis_id=_row_hypothesis_id(
-                spatial_map, frame.coordinate_space, frame.frame_id, members
+                spatial_map, frame.coordinate_space, frame.frame_id, members,
+                page_region_candidate_ids,
             ),
             page_number=spatial_map.page_number,
             coordinate_space=frame.coordinate_space,
             writing_frame_id=frame.frame_id,
             writing_frame_mode=frame.basis_kind,
             member_observation_ids=members,
+            page_region_candidate_ids=page_region_candidate_ids,
             interval_groups=tuple(sorted(interval_groups, key=lambda item: item.group_id)),
             pairwise_measurements=tuple(pair_measurements),
         ))
@@ -2294,9 +2378,31 @@ def build_notation_relationship_graph(
                 )
                 for region_id in item.region_candidate_ids
             ),
-            key=lambda reference: reference.region_candidate_id,
+            key=lambda reference: (
+                reference.region_candidate_id,
+                -1 if reference.traversal_index is None else reference.traversal_index,
+                reference.column_candidate_ids,
+            ),
         ))
         for item in layout_map.spatial_elements
+    }
+    observation_page_regions = tuple(sorted(
+        [
+            (observation_id, reference)
+            for observation_id, references in layout_region_references.items()
+            for reference in references
+        ],
+        key=lambda item: (
+            item[0], item[1].region_candidate_id,
+            -1 if item[1].traversal_index is None else item[1].traversal_index,
+            item[1].column_candidate_ids,
+        ),
+    ))
+    region_ids_by_observation = {
+        observation_id: tuple(sorted({
+            reference.region_candidate_id for reference in references
+        }))
+        for observation_id, references in layout_region_references.items()
     }
 
     correspondences, unmatched_rawdict_ids, unmatched_trace_ids, correspondence_report = (
@@ -3023,6 +3129,7 @@ def build_notation_relationship_graph(
     observations_by_id = {
         item.observation_id: item for item in spatial_map.observations
     }
+    row_budget_report: NotationEnumerationReport | None = None
     for frame in writing_frames:
         if frame.status != "available":
             continue
@@ -3031,30 +3138,41 @@ def build_notation_relationship_graph(
             for item in frame.scope_observation_ids
             if item in observations_by_id
         ]
-        hypotheses, used = _row_hypotheses_for_group(
-            spatial_map,
-            frame,
-            frame_members,
-            comparison_budget=max_geometry_comparisons - geometry_comparisons,
-            prior_comparisons=(
-                geometry_comparisons - correspondence_report.attempted_count
-            ),
-            previous_hypothesis_ids=tuple(
-                item.hypothesis_id for item in row_hypotheses
-            ),
-            previous_last_examined_candidate_key=(
-                tuple(sorted(row_hypotheses[-1].member_observation_ids))
-                if row_hypotheses else None
-            ),
-        )
+        try:
+            hypotheses, used = _row_hypotheses_for_group(
+                spatial_map,
+                frame,
+                frame_members,
+                comparison_budget=max_geometry_comparisons - geometry_comparisons,
+                prior_comparisons=(
+                    geometry_comparisons - correspondence_report.attempted_count
+                ),
+                previous_hypothesis_ids=tuple(
+                    item.hypothesis_id for item in row_hypotheses
+                ),
+                previous_last_examined_candidate_key=(
+                    tuple(sorted(row_hypotheses[-1].member_observation_ids))
+                    if row_hypotheses else None
+                ),
+                region_ids_by_observation=region_ids_by_observation,
+            )
+        except NotationEnumerationLimitError as error:
+            row_hypotheses.extend(
+                item for item in error.partial_results
+                if isinstance(item, RowHypothesis)
+            )
+            row_budget_report = error.report
+            geometry_comparisons = (
+                correspondence_report.attempted_count + error.report.attempted_count
+            )
+            break
         geometry_comparisons += used
         row_hypotheses.extend(hypotheses)
 
-    row_comparison_count = geometry_comparisons - correspondence_report.attempted_count
-    row_report = _relationship_enumeration_report(
+    row_report = row_budget_report or _relationship_enumeration_report(
         spatial_map,
         producer_id="notation_row_hypotheses",
-        attempted_count=row_comparison_count,
+        attempted_count=geometry_comparisons - correspondence_report.attempted_count,
         emitted_candidate_ids=tuple(
             item.hypothesis_id for item in sorted(
                 row_hypotheses, key=lambda item: item.hypothesis_id
@@ -3102,10 +3220,66 @@ def build_notation_relationship_graph(
         for item in row_hypotheses
     ]
 
+    coverage_reasons: set[str] = set()
+    if layout_map.traversal.disposition == "partial":
+        coverage_reasons.add("traversal_partial")
+    elif layout_map.traversal.disposition == "unresolved":
+        coverage_reasons.add("traversal_unresolved")
+    if layout_map.disposition == "observation_unavailable" or spatial_map.page_status != "captured":
+        coverage_reasons.add("layout_observation_unavailable")
+    unassigned_region_observations = {
+        item.observation_id
+        for item in layout_map.spatial_elements
+        if not item.region_candidate_ids and item.source_address_id is not None
+    }
+    if any(
+        item.observation_id in unassigned_region_observations
+        and item.kind == "text_character"
+        for item in spatial_map.observations
+    ):
+        coverage_reasons.add("unassigned_native_text")
+    if any(
+        item.observation_id in unassigned_region_observations
+        and item.kind == "drawing_component"
+        for item in spatial_map.observations
+    ):
+        coverage_reasons.add("unassigned_native_drawing")
+    if any(
+        item.geometry_disposition != "complete"
+        for item in layout_map.region_candidates
+    ):
+        coverage_reasons.add("region_geometry_incomplete")
+    elements_by_region: dict[str, list[PageLayoutSpatialElement]] = defaultdict(list)
+    for element in layout_map.spatial_elements:
+        for region_id in element.region_candidate_ids:
+            elements_by_region[region_id].append(element)
+    for region_id, elements in elements_by_region.items():
+        if (
+            any(
+                item.kind in {"image_occurrence", "image_resource"}
+                and item.source_address_id is not None
+                for item in elements
+            )
+            and not any(
+                item.kind == "text_character" and item.source_address_id is not None
+                for item in elements
+            )
+        ):
+            coverage_reasons.add("image_only_content_unsupported")
+            break
+    if not row_report.complete:
+        coverage_reasons.add("region_hypothesis_budget_exhausted")
+    coverage_disposition = (
+        "unavailable" if "layout_observation_unavailable" in coverage_reasons
+        else "partial" if coverage_reasons
+        else "complete"
+    )
     scope_qualification = NotationScopeQualification(
         layout_map_id=layout_map.page_layout_id,
         reading_order_status=working_document.reading_order.status,
         page_layout_traversal_disposition=layout_map.traversal.disposition,
+        region_coverage_disposition=coverage_disposition,
+        region_coverage_reasons=tuple(sorted(coverage_reasons)),
         global_resolution_eligible=True,
         blocking_reasons=(),
     )
@@ -3136,6 +3310,10 @@ def build_notation_relationship_graph(
         "row_hypotheses": [
             item.model_dump(mode="json")
             for item in sorted(row_hypotheses, key=lambda value: value.hypothesis_id)
+        ],
+        "observation_page_regions": [
+            (observation_id, reference.model_dump(mode="json"))
+            for observation_id, reference in observation_page_regions
         ],
         "unowned_observation_ids": sorted(unowned_ids),
         "unmeasured_character_ids": sorted(unmeasured_reasons),
@@ -3184,6 +3362,7 @@ def build_notation_relationship_graph(
         row_hypotheses=tuple(sorted(
             row_hypotheses, key=lambda item: item.hypothesis_id
         )),
+        observation_page_regions=observation_page_regions,
         unowned_observation_ids=tuple(sorted(unowned_ids)),
         unmeasured_character_ids=tuple(sorted(unmeasured_reasons)),
         measurement_dispositions=tuple(sorted(

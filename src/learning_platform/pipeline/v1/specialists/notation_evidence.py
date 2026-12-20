@@ -13,9 +13,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from learning_platform.models.v1.notation import NotationEnumerationReport
-
 from learning_platform.models.v1.document import PageGeometry, SpatialBounds
+from learning_platform.models.v1.notation import NotationEnumerationReport
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     EvidenceLocation,
@@ -157,10 +156,16 @@ class ObservationCorrespondence(BaseModel):
 
 
 class NotationEnumerationLimitError(RuntimeError):
-    """Expected atomic-abort signal for bounded notation evidence enumeration."""
+    """Bounded enumeration frontier with any completed partial results retained."""
 
-    def __init__(self, report: NotationEnumerationReport) -> None:
+    def __init__(
+        self,
+        report: NotationEnumerationReport,
+        *,
+        partial_results: Sequence[object] = (),
+    ) -> None:
         self.report = report
+        self.partial_results = tuple(partial_results)
         super().__init__(
             f"{report.producer_id} exhausted {report.limit_name} "
             f"({report.attempted_count}/{report.limit_value})"
@@ -768,7 +773,7 @@ def _bounds(value: object) -> tuple[float, float, float, float] | None:
 
 def _origin(value: object) -> tuple[float, float] | None:
     if hasattr(value, "x") and hasattr(value, "y"):
-        raw_x, raw_y = getattr(value, "x"), getattr(value, "y")
+        raw_x, raw_y = value.x, value.y
     elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)) and len(value) == 2:
         raw_x, raw_y = value[0], value[1]
     else:

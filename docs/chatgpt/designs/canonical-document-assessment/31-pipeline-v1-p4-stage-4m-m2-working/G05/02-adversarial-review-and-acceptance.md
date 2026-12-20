@@ -290,3 +290,23 @@ It does **not**:
 - promote any geometry threshold or infer semantics from region membership.
 
 No application tests were run for this documentation-only amendment. The required tests are explicit and repository-aligned; test execution belongs to the subsequent implementation/qualification change.
+
+## 7. Runtime implementation and verification update — 2026-12-19
+
+G05 runtime behavior is implemented in the existing relationship and reconstruction paths; no region-planning model or parallel layout pipeline was added. `NotationRelationshipGraph` now carries the complete sorted observation-to-region relation and validates endpoint references against it. `RowHypothesis` preserves the union of member region IDs, with region membership included in row identity. `NotationScopeQualification` reports complete, partial, or unavailable region coverage independently of global-resolution eligibility. Row-comparison exhaustion retains already emitted hypotheses and an explicit frontier. Geometry-seeded requests and joint-graph nodes carry exact owner, coordinate-space, region, and row provenance in their identities; request admission rejects mixed or unavailable ownership/coordinate evidence and preserves token source order. Request and joint-node budget exhaustion marks reconstruction region coverage partial while retaining completed outputs.
+
+| G05 acceptance behavior | Executable evidence |
+|---|---|
+| overlapping observation memberships and row region union | `test_relationship_graph_preserves_overlapping_region_memberships_and_row_union` |
+| multi-row/multi-region request within one owner and coordinate space | `test_geometry_request_spans_multiple_rows_and_regions_with_one_owner_and_frame` |
+| identical-geometry observations under different owners remain separate | `test_identical_geometry_in_distinct_owners_never_shares_a_seed` |
+| cross-owner and unattributed rows remain context-only | `test_row_hypotheses_with_mixed_or_missing_ownership_do_not_seed_requests` |
+| unresolved traversal preserves local candidates with partial coverage | `test_unresolved_page_traversal_is_context_not_a_notation_gate` |
+| unavailable coverage does not disable local candidates | `test_region_coverage_is_unavailable_without_blocking_local_candidates` |
+| row/request budget exhaustion retains results and marks incomplete coverage | `test_row_budget_exhaustion_preserves_emitted_hypotheses_and_marks_partial_coverage`; `test_geometry_request_budget_retains_processed_requests_and_marks_partial_coverage` |
+| region/row/coordinate changes affect request and node identities | `test_region_and_row_provenance_change_request_and_joint_node_identity` |
+| shuffled observations preserve graph, request and joint-node output | `test_relationship_graph_membership_is_deterministic_under_shuffled_inputs` |
+
+**Executed local verification:** `uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_relationships.py` — **99 passed, 6 warnings**. `uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_reconstruction.py` — **4 passed, 6 warnings** after aligning two assertions in `test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved` with the active `sd05.equation.equality.v1` production used for `=`; the physics-template abstention assertions remain unchanged. Ruff passed for the changed implementation/test files, Python compile checks passed, and `git diff --check` passed.
+
+**Qualification limitations:** the supplementary `uv run mypy src/learning_platform/pipeline/v1/specialists` command remains red with 106 errors across 12 files; this run does not establish a clean mypy gate or attribute all errors to this change. Remote CI has not run for this local change set. These are not production qualification or G16 evidence. G05 is implemented and locally verified within the listed scope; empirical owner-association/held-out qualification remains open, and G07 has not started.

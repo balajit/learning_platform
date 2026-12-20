@@ -11,7 +11,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-
 NotationArtifactStatus = Literal[
     "recognized",
     "pattern_only",
@@ -185,6 +184,9 @@ class NotationJointGraphNode(BaseModel):
     node_id: str = Field(min_length=64, max_length=64)
     kind: NotationJointNodeKind
     owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
+    page_region_candidate_ids: tuple[str, ...] = ()
+    row_hypothesis_ids: tuple[str, ...] = ()
+    coordinate_space: str | None = None
     source_token_ids: tuple[str, ...] = ()
     source_observation_ids: tuple[str, ...] = ()
     status: NotationJointNodeStatus = "candidate"
@@ -203,9 +205,19 @@ class NotationJointGraphNode(BaseModel):
             ("evidence", self.evidence_ids),
             ("parse request", self.parse_request_ids),
             ("grammar root", self.grammar_root_node_ids),
+            ("page region", self.page_region_candidate_ids),
+            ("row hypothesis", self.row_hypothesis_ids),
         ):
             if len(values) != len(set(values)):
                 raise ValueError(f"joint graph {name} references must be unique")
+        for name, values in (
+            ("page region", self.page_region_candidate_ids),
+            ("row hypothesis", self.row_hypothesis_ids),
+        ):
+            if tuple(sorted(values)) != values or any(len(item) != 64 for item in values):
+                raise ValueError(f"joint graph {name} IDs must be sorted SHA-256 identities")
+        if self.coordinate_space is not None and not self.coordinate_space.strip():
+            raise ValueError("joint graph coordinate-space provenance must be non-empty")
         if not self.source_token_ids and not self.source_observation_ids:
             raise ValueError("joint graph nodes require source-token or source-observation lineage")
         if self.kind == "geometry_candidate" and not self.geometry_kind:
