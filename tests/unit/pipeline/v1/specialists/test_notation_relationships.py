@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import subprocess
 import sys
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from copy import deepcopy
 from pathlib import Path
 from statistics import median
 from types import SimpleNamespace
+from typing import cast
 from uuid import UUID, uuid4
 
 import pymupdf
@@ -36,8 +38,12 @@ from learning_platform.pipeline.v1.capture.archive import (
     CaptureArchive,
     load_capture_archive,
 )
+from learning_platform.pipeline.v1.capture.contracts import CaptureProfile
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
-from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
+from learning_platform.pipeline.v1.capture.pymupdf.profile import (
+    create_pymupdf_capture_profile,
+    pymupdf_runtime,
+)
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     SourceObservationIndex,
     build_source_observation_index,
@@ -124,6 +130,12 @@ from learning_platform.pipeline.v1.specialists.page_layout import (
 )
 
 _claim_inputs_by_archive: dict[str, tuple[CaptureArchive, SourceObservationIndex]] = {}
+_CAPTURE_MAP_CACHE_MAX_UNPINNED = 4
+_capture_map_cache: OrderedDict[
+    str, tuple[CaptureArchive, SourceObservationIndex, PageSpatialMap]
+] = OrderedDict()
+_pinned_capture_map_cache_keys: set[str] = set()
+_default_source_pdf_bytes: bytes | None = None
 
 
 def _policy_inputs(spatial_map, relationship_graph):
@@ -183,13 +195,16 @@ def _limits() -> ProcessingLimits:
 
 
 def _source_pdf(path: Path) -> None:
-    document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
-    page = document.new_page(width=360, height=220)
-    page.insert_text((30, 50), "x = y + 2", fontsize=12)
-    page.insert_text((30, 100), "a = b + 3", fontsize=12)
-    page.draw_line((30, 120), (160, 120), color=(0, 0, 0), width=1)
-    document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
-    document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    global _default_source_pdf_bytes
+    if _default_source_pdf_bytes is None:
+        document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+        page = document.new_page(width=360, height=220)
+        page.insert_text((30, 50), "x = y + 2", fontsize=12)
+        page.insert_text((30, 100), "a = b + 3", fontsize=12)
+        page.draw_line((30, 120), (160, 120), color=(0, 0, 0), width=1)
+        _default_source_pdf_bytes = document.tobytes()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+        document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    path.write_bytes(_default_source_pdf_bytes)
 
 
 def _document_with_owners(
@@ -444,42 +459,229 @@ def _retype_single_owner(
     return CanonicalDocument.model_validate(data)
 
 
-def _captured_map(tmp_path: Path) -> tuple[CaptureArchive, PageSpatialMap]:
-    source = tmp_path / "notation-relationships.pdf"
-    _source_pdf(source)
+def _capture_cache_key(
+    source: Path,
+    profile: CaptureProfile,
+    *,
+    page_number: int,
+) -> str:
+    identity = {
+        "source_pdf_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+        "capture_profile": profile.capture_identity_configuration(),
+        "runtime": pymupdf_runtime().model_dump(mode="json"),
+        "page_number": page_number,
+    }
+    payload = json.dumps(
+        identity,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _remember_capture_map(
+    cache_key: str,
+    archive: CaptureArchive,
+    source_index: SourceObservationIndex,
+    spatial_map: PageSpatialMap,
+    *,
+    retain: bool,
+) -> None:
+    _capture_map_cache[cache_key] = (archive, source_index, spatial_map)
+    _capture_map_cache.move_to_end(cache_key)
+    if retain:
+        _pinned_capture_map_cache_keys.add(cache_key)
+    while sum(
+        key not in _pinned_capture_map_cache_keys for key in _capture_map_cache
+    ) > _CAPTURE_MAP_CACHE_MAX_UNPINNED:
+        evicted_key = next(
+            key for key in _capture_map_cache
+            if key not in _pinned_capture_map_cache_keys
+        )
+        del _capture_map_cache[evicted_key]
+
+
+def _cached_captured_map(
+    source: Path,
+    tmp_path: Path,
+    *,
+    retain: bool = False,
+) -> tuple[CaptureArchive, PageSpatialMap]:
     limits = _limits()
+    profile = create_pymupdf_capture_profile(limits)
+    page_number = 1
+    cache_key = _capture_cache_key(source, profile, page_number=page_number)
+    cached = _capture_map_cache.get(cache_key)
+    if cached is not None:
+        _capture_map_cache.move_to_end(cache_key)
+        if retain:
+            _pinned_capture_map_cache_keys.add(cache_key)
+        archive, source_index, spatial_map = cached
+        _claim_inputs_by_archive[archive.archive_id] = (archive, source_index)
+        return archive, spatial_map
+
     admitted = admit_source(
         source, staging_directory=tmp_path / "admitted", limits=limits
     )
     capture_run = capture_pdf_to_archive(
         admitted,
-        profile=create_pymupdf_capture_profile(limits),
+        profile=profile,
         archive_directory=tmp_path / "archive",
     )
     archive = load_capture_archive(capture_run.archive_path)
     source_index = build_source_observation_index(archive)
+    spatial_map = build_page_spatial_map(archive, source_index, page_number)
+    _remember_capture_map(
+        cache_key, archive, source_index, spatial_map, retain=retain
+    )
     _claim_inputs_by_archive[archive.archive_id] = (archive, source_index)
-    spatial_map = build_page_spatial_map(archive, source_index, 1)
     return archive, spatial_map
 
+
+def _captured_map(tmp_path: Path) -> tuple[CaptureArchive, PageSpatialMap]:
+    source = tmp_path / "notation-relationships.pdf"
+    _source_pdf(source)
+    return _cached_captured_map(source, tmp_path, retain=True)
 
 
 def _capture_spatial_map(
     source: Path, tmp_path: Path
 ) -> tuple[CaptureArchive, PageSpatialMap]:
-    limits = _limits()
-    admitted = admit_source(
-        source, staging_directory=tmp_path / "admitted", limits=limits
+    return _cached_captured_map(source, tmp_path)
+
+
+def test_capture_map_cache_pins_default_and_bounds_other_entries() -> None:
+    original_cache = _capture_map_cache.copy()
+    original_pinned_keys = set(_pinned_capture_map_cache_keys)
+    try:
+        _capture_map_cache.clear()
+        _pinned_capture_map_cache_keys.clear()
+
+        def remember(key: str, *, retain: bool = False) -> None:
+            archive = cast("CaptureArchive", SimpleNamespace(archive_id=key))
+            source_index = cast("SourceObservationIndex", object())
+            spatial_map = cast("PageSpatialMap", object())
+            _remember_capture_map(
+                key, archive, source_index, spatial_map, retain=retain
+            )
+
+        for index in range(_CAPTURE_MAP_CACHE_MAX_UNPINNED + 1):
+            remember(f"entry-{index}")
+        assert tuple(_capture_map_cache) == (
+            "entry-1", "entry-2", "entry-3", "entry-4"
+        )
+
+        remember("default", retain=True)
+        for index in range(5, 10):
+            remember(f"entry-{index}")
+
+        assert "default" in _capture_map_cache
+        assert _pinned_capture_map_cache_keys == {"default"}
+        assert sum(
+            key not in _pinned_capture_map_cache_keys
+            for key in _capture_map_cache
+        ) == _CAPTURE_MAP_CACHE_MAX_UNPINNED
+        assert len(_capture_map_cache) == _CAPTURE_MAP_CACHE_MAX_UNPINNED + 1
+    finally:
+        _capture_map_cache.clear()
+        _capture_map_cache.update(original_cache)
+        _pinned_capture_map_cache_keys.clear()
+        _pinned_capture_map_cache_keys.update(original_pinned_keys)
+
+
+def test_capture_map_cache_reuses_pdf_bytes_and_separates_distinct_content(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first_source = tmp_path / "cache-first.pdf"
+    identical_source = tmp_path / "cache-identical.pdf"
+    different_source = tmp_path / "cache-different.pdf"
+
+    def write_pdf(path: Path, text: str) -> None:
+        document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+        page = document.new_page(width=320, height=180)
+        page.insert_text((32, 64), text, fontname="korea", fontsize=18)
+        document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+        document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    marker = uuid4().hex
+    write_pdf(first_source, f"cache-{marker}")
+    identical_source.write_bytes(first_source.read_bytes())
+    write_pdf(different_source, f"cache-different-{marker}")
+
+    profile = create_pymupdf_capture_profile(_limits())
+    default_source_a = tmp_path / "default-source-a.pdf"
+    default_source_b = tmp_path / "default-source-b.pdf"
+    _source_pdf(default_source_a)
+    _source_pdf(default_source_b)
+    default_key = _capture_cache_key(default_source_a, profile, page_number=1)
+    assert default_key == _capture_cache_key(
+        default_source_b, profile, page_number=1
     )
-    capture_run = capture_pdf_to_archive(
-        admitted,
-        profile=create_pymupdf_capture_profile(limits),
-        archive_directory=tmp_path / "archive",
-    )
-    archive = load_capture_archive(capture_run.archive_path)
-    source_index = build_source_observation_index(archive)
-    _claim_inputs_by_archive[archive.archive_id] = (archive, source_index)
-    return archive, build_page_spatial_map(archive, source_index, 1)
+    first_key = _capture_cache_key(first_source, profile, page_number=1)
+    identical_key = _capture_cache_key(identical_source, profile, page_number=1)
+    different_key = _capture_cache_key(different_source, profile, page_number=1)
+    assert first_key == identical_key
+    assert first_key != different_key
+
+    capture_calls = 0
+    original_capture = capture_pdf_to_archive
+
+    def counted_capture(*args, **kwargs):
+        nonlocal capture_calls
+        capture_calls += 1
+        return original_capture(*args, **kwargs)
+
+    monkeypatch.setitem(globals(), "capture_pdf_to_archive", counted_capture)
+    default_work_a = tmp_path / "default-capture-a"
+    default_work_b = tmp_path / "default-capture-b"
+    first_work = tmp_path / "first-capture"
+    second_work = tmp_path / "identical-capture"
+    different_work = tmp_path / "different-capture"
+    for work_directory in (
+        default_work_a, default_work_b, first_work, second_work, different_work,
+    ):
+        work_directory.mkdir()
+
+    cache_keys = (default_key, first_key, different_key)
+    archive_ids: set[str] = set()
+    try:
+        default_archive, default_map = _captured_map(default_work_a)
+        archive_ids.add(default_archive.archive_id)
+        assert capture_calls == 1
+        _claim_inputs_by_archive.pop(default_archive.archive_id)
+        repeated_default_archive, repeated_default_map = _captured_map(default_work_b)
+        assert capture_calls == 1
+        assert repeated_default_archive is default_archive
+        assert repeated_default_map is default_map
+        assert _claim_inputs_by_archive[default_archive.archive_id][0] is default_archive
+
+        first_archive, first_map = _cached_captured_map(first_source, first_work)
+        archive_ids.add(first_archive.archive_id)
+        assert capture_calls == 2
+
+        _claim_inputs_by_archive.pop(first_archive.archive_id)
+        identical_archive, identical_map = _cached_captured_map(
+            identical_source, second_work
+        )
+        assert capture_calls == 2
+        assert identical_archive is first_archive
+        assert identical_map is first_map
+        assert _claim_inputs_by_archive[first_archive.archive_id][0] is first_archive
+
+        different_archive, _different_map = _cached_captured_map(
+            different_source, different_work
+        )
+        archive_ids.add(different_archive.archive_id)
+        assert capture_calls == 3
+        assert different_archive.archive_id != first_archive.archive_id
+    finally:
+        for key in cache_keys:
+            _capture_map_cache.pop(key, None)
+            _pinned_capture_map_cache_keys.discard(key)
+        for archive_id in archive_ids:
+            _claim_inputs_by_archive.pop(archive_id, None)
 
 
 def _line_of_sight_control_pdf(path: Path, *, blocker_count: int) -> None:
