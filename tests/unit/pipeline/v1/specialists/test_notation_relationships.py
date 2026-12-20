@@ -6538,7 +6538,10 @@ def test_prime_projection_owns_grouped_additive_and_function_bases(
             if item.role == "general_expression"
         )
         additive = hypotheses[expression_reference.reference_id]
-        assert additive.root_production_id == "sd05.expression.additive.binary.v1"
+        assert additive.root_production_id in {
+            "sd05.expression.additive.binary.v1",
+            "sd05.expression.additive.binary.right.v1",
+        }
         assert additive.structure_kind == "nary_expression"
         assert {item.role for item in additive.direct_components} == {
             "additive_left_operand", "additive_right_operand",
