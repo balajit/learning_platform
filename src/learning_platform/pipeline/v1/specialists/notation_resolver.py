@@ -42,7 +42,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 )
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.13"
+RESOLVER_RULE_VERSION = "1.14"
 _GRAMMAR_LEXICAL_OPERAND = "sd05.lexical.operand_candidate.v1"
 _MAX_NEUTRAL_BASE_ALTERNATIVES = 256
 
@@ -1676,7 +1676,8 @@ def _neutral_script_attachment_candidates(
     for token in candidate_set.tokens:
         if len(token.source_order_start) < 3:
             continue
-        line_key = (notation_owner_key(token.owner_path), token.source_order_start[:2])
+        # Provider lines are observations, not canonical attachment boundaries.
+        line_key = (notation_owner_key(token.owner_path), ())
         tokens_by_line[line_key].append(token)
 
     for line_tokens in tokens_by_line.values():
@@ -1776,7 +1777,6 @@ def _neutral_script_attachment_candidates(
         }
         groups_by_key: dict[tuple[object, ...], _ScriptTokenGroup] = {}
         explicit_marker_groups: list[tuple[str, _ScriptTokenGroup]] = []
-        explicitly_covered_token_ids: set[str] = set()
 
         def retain_group(group: _ScriptTokenGroup) -> None:
             group_key = (
@@ -1817,21 +1817,22 @@ def _neutral_script_attachment_candidates(
                 ):
                     break
                 operand_end += 1
-            operand_tokens = tuple(line_tokens[first_operand_index:operand_end + 1])
-            explicitly_covered_token_ids.update(item.token_id for item in operand_tokens)
-            group = _ScriptTokenGroup(
-                owner_path=marker.owner_path,
-                line_key=line_key,
-                script_tokens=operand_tokens,
-                marker_tokens=(marker,),
-                sequence_start_index=marker_index,
-                sequence_end_index=operand_end,
-                vertical_role="upper" if marker.text == "^" else "lower",
-                vertical_role_basis="explicit_marker",
-                script_slot_kind="single",
-            )
-            explicit_marker_groups.append((marker.text, group))
-            retain_group(group)
+            # Retain every prefix; a maximal run is not an authoritative operand.
+            for selected_end in range(first_operand_index, operand_end + 1):
+                operand_tokens = tuple(line_tokens[first_operand_index:selected_end + 1])
+                group = _ScriptTokenGroup(
+                    owner_path=marker.owner_path,
+                    line_key=line_key,
+                    script_tokens=operand_tokens,
+                    marker_tokens=(marker,),
+                    sequence_start_index=marker_index,
+                    sequence_end_index=selected_end,
+                    vertical_role="upper" if marker.text == "^" else "lower",
+                    vertical_role_basis="explicit_marker",
+                    script_slot_kind="single",
+                )
+                explicit_marker_groups.append((marker.text, group))
+                retain_group(group)
 
         for first_marker_text, first_group in explicit_marker_groups:
             for second_marker_text, second_group in explicit_marker_groups:
@@ -1866,7 +1867,6 @@ def _neutral_script_attachment_candidates(
         lexical_script_indices = [
             index for index, token in enumerate(line_tokens)
             if token.is_script_candidate
-            and token.token_id not in explicitly_covered_token_ids
             and not token.text.isspace()
         ]
         for index in lexical_script_indices:
@@ -1933,8 +1933,7 @@ def _neutral_script_attachment_candidates(
         geometry_script_indices = [
             index for index, token in enumerate(line_tokens)
             if (
-                token.token_id not in explicitly_covered_token_ids
-                and not token.is_script_candidate
+                not token.is_script_candidate
                 and any(
                     source_id in positions for source_id in token.source_observation_ids
                 )
