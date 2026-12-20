@@ -64,7 +64,10 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     build_page_spatial_map,
     correlate_glyph_observations,
 )
-from learning_platform.pipeline.v1.specialists.notation_grammar import parse_notation_tokens
+from learning_platform.pipeline.v1.specialists.notation_grammar import (
+    SD05_PRODUCTION_ADMISSION,
+    parse_notation_tokens,
+)
 from learning_platform.pipeline.v1.specialists.notation_policy import (
     build_notation_policy_context,
     default_notation_policy_manifest,
@@ -97,6 +100,7 @@ from learning_platform.pipeline.v1.specialists.notation_resolver import (
     NotationDirectComponentReference,
     NotationResolutionResult,
     NotationStructureHypothesis,
+    _function_argument_list_role_positions,
     _neutral_script_attachment_candidates,
     _p3_claims_by_candidate,
     _structure,
@@ -1291,6 +1295,668 @@ def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
     ):
         _tokens, result, _production_ids = parsed(incomplete)
         assert not result.complete_root_token_ids
+
+
+@pytest.mark.parametrize(
+    ("case_name", "source_text", "expected_projection_ids", "base_production_id"),
+    (
+        (
+            "parenthesized-additive",
+            "(a+b)′",
+            {"sd05.expression.grouped.v1", "sd05.expression.additive.binary.v1"},
+            "sd05.expression.grouped.v1",
+        ),
+        (
+            "bracketed-additive",
+            "[a+b]′",
+            {"sd05.expression.grouped.bracket.v1", "sd05.expression.additive.binary.v1"},
+            "sd05.expression.grouped.bracket.v1",
+        ),
+        (
+            "left-associated-additive",
+            "(a+b+c)′",
+            {"sd05.expression.grouped.v1", "sd05.expression.additive.binary.v1"},
+            "sd05.expression.grouped.v1",
+        ),
+        (
+            "right-associated-additive",
+            "(a+b+c)′",
+            {
+                "sd05.expression.grouped.v1",
+                "sd05.expression.additive.binary.right.v1",
+            },
+            "sd05.expression.grouped.v1",
+        ),
+        (
+            "function-application",
+            "sin(x)′",
+            {
+                "sd05.function.application.v1",
+                "sd05.function.argument_list.single.v1",
+            },
+            "sd05.function.application.v1",
+        ),
+        (
+            "function-application-pair",
+            "sin(x,y)′",
+            {
+                "sd05.function.application.v1",
+                "sd05.function.argument_list.pair.v1",
+            },
+            "sd05.function.application.v1",
+        ),
+        (
+            "function-application-nary",
+            "sin(x,y,z)′",
+            {
+                "sd05.function.application.v1",
+                "sd05.function.argument_list.pair.v1",
+                "sd05.function.argument_list.nary.v1",
+            },
+            "sd05.function.application.v1",
+        ),
+        (
+            "nested-function-arguments",
+            "sin(x,cos(y,z) )′",
+            {
+                "sd05.function.application.v1",
+                "sd05.function.argument_list.pair.v1",
+            },
+            "sd05.function.application.v1",
+        ),
+        (
+            "ambiguous-function-application",
+            "a(x)′",
+            {"sd05.function.application.ambiguous.v1"},
+            "sd05.function.application.ambiguous.v1",
+        ),
+        (
+            "nested-function-additive",
+            "sin(a+b)′",
+            {
+                "sd05.function.application.v1",
+                "sd05.expression.additive.binary.v1",
+            },
+            "sd05.function.application.v1",
+        ),
+    ),
+)
+def test_prime_composite_bases_project_exact_g08_ownership(
+    tmp_path: Path,
+    case_name: str,
+    source_text: str,
+    expected_projection_ids: set[str],
+    base_production_id: str,
+) -> None:
+    source = tmp_path / f"composite-prime-{case_name}.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=420, height=180)
+    page.insert_text((32, 64), source_text, fontname="korea", fontsize=18)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=build_page_layout_map(spatial_map)
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    resolution = resolve_notation_candidates(spatial_map, graph, candidate_set)
+    reconstruction = reconstruct_notation_jointly(
+        spatial_map, graph, candidate_set, resolution
+    )
+
+    prime_candidates = [
+        candidate for candidate in candidate_set.candidates
+        if "notation.prime.postfix.v1" in candidate.grammar_production_ids
+    ]
+    assert prime_candidates, {
+        "tokens": [(item.text, item.token_id) for item in candidate_set.tokens],
+        "candidate_productions": [
+            item.grammar_production_ids for item in candidate_set.candidates
+        ],
+    }
+    projected_roots = {
+        item.root_production_id: item
+        for item in resolution.structure_hypotheses
+        if item.origin_kind == "grammar_root"
+    }
+    parse_node_rows: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = []
+    for candidate in prime_candidates:
+        for alternative in candidate.parse_alternatives:
+            pending = [alternative.get("root")]
+            while pending:
+                parse_node = pending.pop()
+                if not isinstance(parse_node, dict):
+                    continue
+                rhs_children = parse_node.get(
+                    "rhs_children", parse_node.get("children", ())
+                )
+                if not isinstance(rhs_children, (list, tuple)):
+                    continue
+                production_id = str(parse_node.get("production_id", ""))
+                token_ids = tuple(parse_node.get("token_ids", ()))
+                child_production_ids = tuple(
+                    str(item.get("production_id", ""))
+                    for item in rhs_children if isinstance(item, dict)
+                )
+                if production_id in expected_projection_ids | {
+                    "notation.prime.postfix.v1",
+                    "sd05.function.argument_list.single.v1",
+                    "sd05.function.argument_list.pair.v1",
+                    "sd05.function.argument_list.nary.v1",
+                    "sd05.lexical.identifier_alternative.v1",
+                }:
+                    parse_node_rows.append((
+                        production_id, str(parse_node.get("kind", "")),
+                        token_ids, child_production_ids,
+                    ))
+                pending.extend(reversed(rhs_children))
+    assert expected_projection_ids.issubset(projected_roots), {
+        "parse_nodes": parse_node_rows,
+        "alternatives": [
+            (
+                alternative.get("complete"),
+                alternative.get("production_ids"),
+                (alternative.get("root") or {}).get("production_id")
+                if isinstance(alternative.get("root"), dict) else None,
+            )
+            for candidate in prime_candidates
+            for alternative in candidate.parse_alternatives
+        ],
+    }
+    prime_roots = [
+        item for item in resolution.structure_hypotheses
+        if item.origin_kind == "grammar_root"
+        and item.root_production_id == "notation.prime.postfix.v1"
+    ]
+    assert prime_roots
+    hypotheses_by_id = {
+        item.hypothesis_id: item for item in resolution.structure_hypotheses
+    }
+    base_root_ids = {
+        item.reference_id
+        for root in prime_roots
+        for item in root.direct_components
+        if item.role == "prime_base"
+    }
+    assert base_root_ids
+    actual_base_production_ids = {
+        hypotheses_by_id[item].root_production_id for item in base_root_ids
+    }
+    allowed_base_production_ids = {base_production_id}
+    if base_production_id in {
+        "sd05.function.application.v1",
+        "sd05.function.application.ambiguous.v1",
+    }:
+        allowed_base_production_ids.update({
+            "sd05.function.application.v1",
+            "sd05.function.application.ambiguous.v1",
+        })
+    assert base_production_id in actual_base_production_ids
+    assert actual_base_production_ids.issubset(allowed_base_production_ids)
+    assert all(
+        item.reference_kind == "child_hypothesis"
+        and not item.source_token_ids
+        and not item.source_observation_ids
+        and not item.claim_coverage
+        for root in prime_roots
+        for item in root.direct_components
+        if item.role == "prime_base"
+    )
+
+    ownership_by_id = {
+        item.hypothesis_id: item for item in resolution.ownership_validations
+    }
+    projected_production_ids = expected_projection_ids | {
+        "notation.prime.postfix.v1",
+        "sd05.lexical.identifier_alternative.v1",
+        "sd05.function.argument_list.single.v1",
+        "sd05.function.argument_list.pair.v1",
+        "sd05.function.argument_list.nary.v1",
+    }
+    for hypothesis in resolution.structure_hypotheses:
+        if hypothesis.root_production_id not in projected_production_ids:
+            continue
+        assert ownership_by_id[hypothesis.hypothesis_id].disposition == "valid"
+        assert hypothesis.grammar_root_node_id
+        assert _resolver_digest(hypothesis.identity_payload()) == hypothesis.hypothesis_id
+        assert hypothesis.root_production_id in hypothesis.grammar_production_ids
+        admission = SD05_PRODUCTION_ADMISSION[hypothesis.root_production_id]
+        rhs_roles = admission.rhs_role_map.positions
+        expected_component_roles = {
+            item.role
+            for item in rhs_roles
+            if item.position_kind in {"token", "child"}
+        }
+        assert {
+            item.role for item in hypothesis.direct_components
+        } == expected_component_roles
+        position_by_role = {
+            item.role: item for item in rhs_roles
+            if item.position_kind in {"token", "child"}
+        }
+        assert all(
+            item.reference_kind == (
+                "token" if position_by_role[item.role].position_kind == "token"
+                else "child_hypothesis"
+            )
+            or (
+                position_by_role[item.role].child_component_kind == "role_only_projection"
+                and item.reference_kind == "token"
+            )
+            for item in hypothesis.direct_components
+        )
+        assert {
+            (item.component_id, item.component_kind, item.role, item.ordinal)
+            for item in hypothesis.role_assignments
+        } == {
+            (item.reference_id, item.reference_kind, item.role, item.ordinal)
+            for item in hypothesis.direct_components
+        }
+        expected_marker_roles = {
+            item.role for item in rhs_roles if item.position_kind == "marker"
+        }
+        assert {item.role for item in hypothesis.marker_role_references} == expected_marker_roles
+        assert len(hypothesis.recursive_source_token_ids) == len(
+            set(hypothesis.recursive_source_token_ids)
+        )
+        assert all(
+            not item.source_token_ids
+            and not item.source_observation_ids
+            and not item.claim_coverage
+            for item in hypothesis.direct_components
+            if item.reference_kind == "child_hypothesis"
+        )
+
+    for root in prime_roots:
+        prime_candidate = next(
+            item for item in candidate_set.candidates
+            if item.candidate_id in root.grammar_candidate_ids
+        )
+        significant_candidate_token_ids = {
+            token.token_id for token in candidate_set.tokens
+            if token.token_id in prime_candidate.token_ids and not token.text.isspace()
+        }
+        assert set(root.recursive_source_token_ids) == significant_candidate_token_ids
+        assert len(root.recursive_source_token_ids) == len(
+            set(root.recursive_source_token_ids)
+        )
+        expected_observation_ids = {
+            observation_id for token in candidate_set.tokens
+            if token.token_id in root.recursive_source_token_ids
+            for observation_id in token.source_observation_ids
+        }
+        assert set(root.source_observation_ids) == expected_observation_ids
+    assert any(
+        "notation.prime.postfix.v1" in interpretation.grammar_production_ids
+        for artifact in reconstruction.artifacts
+        for interpretation in artifact.interpretations
+    )
+    assert all(
+        "derivative" not in production_id
+        for root in prime_roots
+        for production_id in root.grammar_production_ids
+    )
+
+    argument_list_ids = {
+        "sd05.function.argument_list.single.v1",
+        "sd05.function.argument_list.pair.v1",
+        "sd05.function.argument_list.nary.v1",
+    }
+    requested_list_ids = expected_projection_ids.intersection(argument_list_ids)
+    if "sd05.function.argument_list.nary.v1" in requested_list_ids:
+        requested_list_ids = {"sd05.function.argument_list.nary.v1"}
+    elif not requested_list_ids:
+        requested_list_ids = {"sd05.function.argument_list.single.v1"}
+    selected_function_root = next((
+        function_root
+        for prime_root in prime_roots
+        for base_reference in prime_root.direct_components
+        if base_reference.role == "prime_base"
+        and base_reference.reference_kind == "child_hypothesis"
+        for function_root in (hypotheses_by_id[base_reference.reference_id],)
+        if function_root.root_production_id in {
+            "sd05.function.application.v1",
+            "sd05.function.application.ambiguous.v1",
+        }
+        and any(
+            reference.role == "function_argument_list"
+            and reference.reference_kind == "child_hypothesis"
+            and hypotheses_by_id[reference.reference_id].root_production_id
+            in requested_list_ids
+            for reference in function_root.direct_components
+        )
+    ), None)
+    selected_hypothesis_ids: set[str] = set()
+
+    def collect_selected_hypotheses(hypothesis: NotationStructureHypothesis) -> None:
+        if hypothesis.hypothesis_id in selected_hypothesis_ids:
+            return
+        selected_hypothesis_ids.add(hypothesis.hypothesis_id)
+        for reference in hypothesis.direct_components:
+            if reference.reference_kind == "child_hypothesis":
+                collect_selected_hypotheses(hypotheses_by_id[reference.reference_id])
+
+    if selected_function_root is not None:
+        collect_selected_hypotheses(selected_function_root)
+    argument_lists = [
+        item for item in resolution.structure_hypotheses
+        if item.hypothesis_id in selected_hypothesis_ids
+        and item.root_production_id in argument_list_ids
+    ]
+    argument_token_by_id = {
+        item.token_id: item for item in candidate_set.tokens
+    }
+
+    def ordered_argument_leaves(
+        argument_list: NotationStructureHypothesis,
+    ) -> tuple[NotationStructureHypothesis, ...]:
+        children_by_role = {
+            reference.role: hypotheses_by_id[reference.reference_id]
+            for reference in argument_list.direct_components
+            if reference.reference_kind == "child_hypothesis"
+        }
+        direct_arguments = [
+            reference for reference in argument_list.direct_components
+            if reference.role == "function_argument"
+        ]
+        direct_arguments.sort(
+            key=lambda reference: (
+                reference.ordinal if reference.ordinal is not None else -1,
+                min(
+                    argument_token_by_id[token_id].source_order_start
+                    for token_id in hypotheses_by_id[
+                        reference.reference_id
+                    ].recursive_source_token_ids
+                ),
+            )
+        )
+        nested_list = children_by_role.get("function_argument_list")
+        nested_arguments = (
+            ordered_argument_leaves(nested_list)
+            if nested_list is not None else ()
+        )
+        return (*nested_arguments, *(
+            hypotheses_by_id[reference.reference_id]
+            for reference in direct_arguments
+        ))
+
+    def argument_text(
+        hypothesis: NotationStructureHypothesis,
+    ) -> str:
+        ordered_tokens = sorted(
+            (
+                argument_token_by_id[token_id]
+                for token_id in hypothesis.recursive_source_token_ids
+            ),
+            key=lambda token: token.source_order_start,
+        )
+        return "".join(token.text for token in ordered_tokens)
+
+    separator_token_ids: list[str] = []
+    ordered_argument_texts_by_list: dict[str, tuple[str, ...]] = {}
+    for argument_list in argument_lists:
+        production_id = argument_list.root_production_id
+        assert production_id in argument_list_ids
+        role_positions = SD05_PRODUCTION_ADMISSION[
+            production_id
+        ].rhs_role_map.positions
+        expected_separator_count = sum(
+            item.position_kind == "marker"
+            and item.role == "argument_separator"
+            for item in role_positions
+        )
+        separators = [
+            marker for marker in argument_list.marker_role_references
+            if marker.role == "argument_separator"
+        ]
+        assert len(separators) == expected_separator_count
+        assert argument_list.direct_marker_token_ids == tuple(
+            item.source_token_id for item in separators
+            if item.source_token_id is not None
+        )
+        for separator in separators:
+            assert separator.source_token_id is not None
+            separator_token_ids.append(separator.source_token_id)
+            assert argument_token_by_id[separator.source_token_id].text == ","
+            assert separator.consuming
+            assert separator.claim_coverage
+            assert {
+                token_id
+                for coverage in separator.claim_coverage
+                for token_id in coverage.covered_token_ids
+            } == {separator.source_token_id}
+            assert separator.source_token_id in argument_list.recursive_source_token_ids
+            assert separator.source_token_id not in argument_list.direct_operand_token_ids
+        ordered_arguments = ordered_argument_leaves(argument_list)
+        if production_id == "sd05.function.argument_list.single.v1":
+            assert len(ordered_arguments) == 1
+        elif production_id == "sd05.function.argument_list.pair.v1":
+            direct_argument_ordinals = sorted(
+                item.ordinal for item in argument_list.direct_components
+                if item.role == "function_argument"
+            )
+            assert direct_argument_ordinals == [0, 1]
+            assert len(ordered_arguments) == 2
+        else:
+            assert len(ordered_arguments) >= 2
+        argument_texts = tuple(argument_text(argument) for argument in ordered_arguments)
+        ordered_argument_texts_by_list[argument_list.hypothesis_id] = tuple(
+            argument_texts
+        )
+
+    expected_argument_count = {
+        "function-application": 1,
+        "function-application-pair": 2,
+        "function-application-nary": 3,
+        "nested-function-arguments": 2,
+    }.get(case_name)
+    if expected_argument_count is not None:
+        assert len(set(separator_token_ids)) == len(separator_token_ids)
+        source_tokens = sorted(
+            candidate_set.tokens,
+            key=lambda token: token.source_order_start,
+        )
+        reconstructed_source = "".join(token.text for token in source_tokens)
+        assert reconstructed_source == source_text
+        assert any(
+            artifact.source_text == source_text
+            for artifact in reconstruction.artifacts
+        )
+        assert len(separator_token_ids) == source_text.count(",")
+        assert any(
+            len(argument_texts) == expected_argument_count
+            for argument_texts in ordered_argument_texts_by_list.values()
+        )
+        expected_argument_orders = {
+            "function-application": {("x",)},
+            "function-application-pair": {("x", "y")},
+            "function-application-nary": {("x", "y"), ("x", "y", "z")},
+            "nested-function-arguments": {
+                ("x", "cos(y,z)"), ("y", "z"),
+            },
+        }[case_name]
+        assert expected_argument_orders.issubset(
+            set(ordered_argument_texts_by_list.values())
+        )
+        assert all(
+            item.claim_coverage
+            for argument_list in argument_lists
+            for item in argument_list.marker_role_references
+            if item.role == "argument_separator"
+        )
+        if case_name == "function-application-pair":
+            pair_list = next(
+                item for item in argument_lists
+                if item.root_production_id == "sd05.function.argument_list.pair.v1"
+            )
+            argument_references = sorted(
+                (
+                    item for item in pair_list.direct_components
+                    if item.role == "function_argument"
+                ),
+                key=lambda item: item.ordinal if item.ordinal is not None else -1,
+            )
+            first_reference, second_reference = argument_references
+            duplicated_reference = second_reference.model_copy(update={
+                "reference_id": first_reference.reference_id,
+            })
+            second_assignment = next(
+                item for item in pair_list.role_assignments
+                if item.role == "function_argument" and item.ordinal == 1
+            )
+            assignment_payload = {
+                "component_id": first_reference.reference_id,
+                "component_kind": "child_hypothesis",
+                "role": "function_argument",
+                "ordinal": 1,
+                "disposition": "accepted",
+                "rule_id": pair_list.root_production_id,
+            }
+            duplicated_assignment = second_assignment.model_copy(update={
+                "component_id": first_reference.reference_id,
+                "assignment_id": _resolver_digest(assignment_payload),
+            })
+            duplicate_template = pair_list.model_copy(update={
+                "hypothesis_id": "0" * 64,
+                "direct_components": tuple(
+                    duplicated_reference if item is second_reference else item
+                    for item in pair_list.direct_components
+                ),
+                "role_assignments": tuple(
+                    duplicated_assignment if item is second_assignment else item
+                    for item in pair_list.role_assignments
+                ),
+            })
+            duplicated_pair_list = NotationStructureHypothesis.model_validate({
+                **duplicate_template.model_dump(mode="python"),
+                "hypothesis_id": _resolver_digest(
+                    duplicate_template.identity_payload()
+                ),
+            })
+            archive, source_index = _claim_inputs_by_archive[spatial_map.archive_id]
+            claim_stage = run_notation_claim_stage(NotationClaimStageInput(
+                archive=archive,
+                source_index=source_index,
+                candidate_set=candidate_set,
+            ))
+            claims_by_candidate = _p3_claims_by_candidate(
+                claim_stage, spatial_map, candidate_set
+            )
+            ownership = _validate_structure_ownership(
+                duplicated_pair_list.hypothesis_id,
+                {
+                    **hypotheses_by_id,
+                    duplicated_pair_list.hypothesis_id: duplicated_pair_list,
+                },
+                argument_token_by_id,
+                {item.observation_id: item for item in spatial_map.observations},
+                {
+                    item.observation_id: item.owner_path
+                    for item in graph.owner_attributions
+                },
+                candidate_set,
+                claims_by_candidate,
+                {item.report_id: item for item in graph.enumeration_reports},
+                (duplicated_pair_list.hypothesis_id,),
+            )
+            assert ownership.disposition == "invalid"
+            assert "leaf_overlap" in ownership.reason_codes
+
+
+def test_unsupported_argument_list_production_is_not_projected() -> None:
+    assert _function_argument_list_role_positions(
+        "function.argument_list.unsupported.v1"
+    ) is None
+
+
+@pytest.mark.parametrize(
+    ("case_name", "source_text"),
+    (
+        ("missing-comma", "sin(x y)′"),
+        ("leading-comma", "sin(,x)′"),
+        ("trailing-comma", "sin(x,)′"),
+        ("repeated-comma", "sin(x,,y)′"),
+    ),
+)
+def test_function_argument_lists_reject_missing_or_misplaced_separators(
+    tmp_path: Path,
+    case_name: str,
+    source_text: str,
+) -> None:
+    source = tmp_path / f"invalid-argument-separators-{case_name}.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=420, height=180)
+    page.insert_text((32, 64), source_text, fontname="korea", fontsize=18)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=build_page_layout_map(spatial_map)
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    resolution = resolve_notation_candidates(spatial_map, graph, candidate_set)
+
+    assert candidate_set.candidates
+    assert all(item.outcome != "recognized" for item in candidate_set.candidates)
+    assert not any(
+        item.root_production_id in {
+            "sd05.function.argument_list.pair.v1",
+            "sd05.function.argument_list.nary.v1",
+            "notation.prime.postfix.v1",
+        }
+        for item in resolution.structure_hypotheses
+    )
+
+
+@pytest.mark.parametrize(
+    ("case_name", "source_text", "unsupported_production_id"),
+    (
+        (
+            "multiplicative-base",
+            "(a*b)′",
+            "sd05.expression.multiplicative.v1",
+        ),
+        (
+            "multiplicative-function-argument",
+            "sin(a*b,c)′",
+            "sd05.expression.multiplicative.v1",
+        ),
+    ),
+)
+def test_prime_composite_projection_rejects_unmapped_productions(
+    tmp_path: Path,
+    case_name: str,
+    source_text: str,
+    unsupported_production_id: str,
+) -> None:
+    source = tmp_path / f"unsupported-composite-prime-{case_name}.pdf"
+    source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = source_document.new_page(width=320, height=180)
+    page.insert_text((32, 64), source_text, fontname="korea", fontsize=18)
+    source_document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    source_document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=build_page_layout_map(spatial_map)
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    assert any(
+        unsupported_production_id in candidate.grammar_production_ids
+        and "notation.prime.postfix.v1" in candidate.grammar_production_ids
+        for candidate in candidate_set.candidates
+    )
+    resolution = resolve_notation_candidates(spatial_map, graph, candidate_set)
+    assert not any(
+        item.origin_kind == "grammar_root"
+        and item.root_production_id == "notation.prime.postfix.v1"
+        for item in resolution.structure_hypotheses
+    )
 
 
 def test_notation_candidates_reject_cross_page_relationship_graphs(

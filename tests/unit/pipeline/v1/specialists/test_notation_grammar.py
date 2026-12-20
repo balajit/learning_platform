@@ -258,6 +258,38 @@ def test_rhs_role_registry_partitions_every_active_production_position() -> None
         ) == tuple(range(len(admission.manifest_entry.rhs))), production_id
 
 
+def test_function_argument_list_comma_has_exact_argument_separator_role() -> None:
+    pair = SD05_RHS_ROLE_MAPS["sd05.function.argument_list.pair.v1"].positions
+    nary = SD05_RHS_ROLE_MAPS["sd05.function.argument_list.nary.v1"].positions
+
+    assert [
+        (item.rhs_index, item.role, item.position_kind, item.ordinal)
+        for item in pair
+    ] == [
+        (0, "function_argument", "child", 0),
+        (1, "argument_separator", "marker", None),
+        (2, "function_argument", "child", 1),
+    ]
+    assert [
+        (item.rhs_index, item.role, item.position_kind, item.ordinal,
+         item.ordinal_mode)
+        for item in nary
+    ] == [
+        (0, "function_argument_list", "child", 0, "fixed"),
+        (1, "argument_separator", "marker", None, "fixed"),
+        (2, "function_argument", "child", None, "append"),
+    ]
+    assert all(
+        SD05_PRODUCTION_ADMISSION[production_id].manifest_entry.rhs[
+            marker.rhs_index
+        ] == "@comma"
+        for production_id, marker in (
+            ("sd05.function.argument_list.pair.v1", pair[1]),
+            ("sd05.function.argument_list.nary.v1", nary[1]),
+        )
+    )
+
+
 def test_prime_postfix_preserves_exact_source_multiplicity_without_derivative_claims() -> None:
     result = parse_notation_tokens(_tokens(
         _identifier("base", "f"),

@@ -114,6 +114,7 @@ class CandidateClaimCoverage(BaseModel):
 NotationMarkerRole = Literal[
     "accent_mark",
     "additive_operator",
+    "argument_separator",
     "angle_prefix",
     "charge_marker",
     "composition_marker",

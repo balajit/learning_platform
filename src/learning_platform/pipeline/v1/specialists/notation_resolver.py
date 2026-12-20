@@ -35,6 +35,7 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
     ComponentListKind,
     NotationStructureComponentRole,
     NotationStructureKind,
+    RhsRolePosition,
 )
 from learning_platform.pipeline.v1.specialists.notation_policy import (
     EffectiveMathPolicy,
@@ -51,7 +52,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 )
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.18"
+RESOLVER_RULE_VERSION = "1.20"
 _MAX_NEUTRAL_BASE_ALTERNATIVES = 256
 _SCRIPT_RELEVANT_PRODUCTIONS = frozenset({
     production_id
@@ -64,6 +65,24 @@ _SCRIPT_RELEVANT_PRODUCTIONS = frozenset({
     "sd05.expression.power.v1",
     "sd05.expression.power.unary_tighter.v1",
     "sd05.function.power_application.v1",
+})
+_COMPOSITE_PRIME_BASE_PRODUCTION_IDS = frozenset({
+    "sd05.expression.grouped.v1",
+    "sd05.expression.grouped.bracket.v1",
+    "sd05.expression.additive.binary.v1",
+    "sd05.expression.additive.binary.right.v1",
+    "sd05.function.application.v1",
+    "sd05.function.application.ambiguous.v1",
+    "notation.expression.script_attachment.after_prime.v1",
+    "notation.function.application.prime.v1",
+    "notation.prime.postfix.v1",
+    "sd05.expression.script_attachment.postfix_list.v1",
+    "sd05.expression.additive.v1",
+    "sd05.expression.additive.term.v1",
+    "sd05.expression.multiplicative.power.v1",
+    "sd05.expression.power.unary.v1",
+    "sd05.expression.unary.postfix.v1",
+    "sd05.expression.postfix.primary.v1",
 })
 
 StructureKind = Literal["fraction", "script_attachment"]
@@ -416,7 +435,15 @@ class StructureKindSchema:
     required_marker_roles: tuple[tuple[str, int, int], ...]
 
 
-STRUCTURE_KIND_SCHEMA_VERSION = "notation-structure-kinds-v3"
+STRUCTURE_KIND_SCHEMA_VERSION = "notation-structure-kinds-v5"
+_COMPOSITE_EXPRESSION_CHILD_KINDS: tuple[StructureKindName, ...] = (
+    "expression",
+    "fence",
+    "nary_expression",
+    "function_application",
+    "prime_qualified_expression",
+    "script_cluster",
+)
 STRUCTURE_KIND_SCHEMAS: Mapping[
     tuple[StructureKindName, str | None, StructureOriginKind, str],
     StructureKindSchema,
@@ -502,10 +529,131 @@ STRUCTURE_KIND_SCHEMAS: Mapping[
         required_role_cardinality=(
             ("prime_base", 1, 1, ("token", "child_hypothesis")),
         ),
-        allowed_child_structure_kinds=(
-            "prime_qualified_expression", "script_cluster",
-        ),
+        allowed_child_structure_kinds=_COMPOSITE_EXPRESSION_CHILD_KINDS,
         required_marker_roles=(("prime_marker", 1, 4),),
+    ),
+    (
+        "expression", None, "grammar_root",
+        "sd05.lexical.identifier_alternative.v1",
+    ): StructureKindSchema(
+        structure_kind="expression",
+        origin_kind="grammar_root",
+        structure_rule_id="sd05.lexical.identifier_alternative.v1",
+        component_list_kind=None,
+        allowed_component_roles=("identifier",),
+        required_role_cardinality=(
+            ("identifier", 1, 1, ("token",)),
+        ),
+        allowed_child_structure_kinds=(),
+        required_marker_roles=(),
+    ),
+    (
+        "fence", None, "grammar_root", "sd05.expression.grouped.v1",
+    ): StructureKindSchema(
+        structure_kind="fence",
+        origin_kind="grammar_root",
+        structure_rule_id="sd05.expression.grouped.v1",
+        component_list_kind=None,
+        allowed_component_roles=("general_expression",),
+        required_role_cardinality=(
+            ("general_expression", 1, 1, ("child_hypothesis",)),
+        ),
+        allowed_child_structure_kinds=_COMPOSITE_EXPRESSION_CHILD_KINDS,
+        required_marker_roles=(
+            ("delimiter_open", 1, 1),
+            ("delimiter_close", 1, 1),
+        ),
+    ),
+    (
+        "fence", None, "grammar_root", "sd05.expression.grouped.bracket.v1",
+    ): StructureKindSchema(
+        structure_kind="fence",
+        origin_kind="grammar_root",
+        structure_rule_id="sd05.expression.grouped.bracket.v1",
+        component_list_kind=None,
+        allowed_component_roles=("general_expression",),
+        required_role_cardinality=(
+            ("general_expression", 1, 1, ("child_hypothesis",)),
+        ),
+        allowed_child_structure_kinds=_COMPOSITE_EXPRESSION_CHILD_KINDS,
+        required_marker_roles=(
+            ("delimiter_open", 1, 1),
+            ("delimiter_close", 1, 1),
+        ),
+    ),
+    (
+        "nary_expression", None, "grammar_root",
+        "sd05.expression.additive.binary.v1",
+    ): StructureKindSchema(
+        structure_kind="nary_expression",
+        origin_kind="grammar_root",
+        structure_rule_id="sd05.expression.additive.binary.v1",
+        component_list_kind=None,
+        allowed_component_roles=("additive_left_operand", "additive_right_operand"),
+        required_role_cardinality=(
+            ("additive_left_operand", 1, 1, ("child_hypothesis",)),
+            ("additive_right_operand", 1, 1, ("child_hypothesis",)),
+        ),
+        allowed_child_structure_kinds=_COMPOSITE_EXPRESSION_CHILD_KINDS,
+        required_marker_roles=(
+            ("additive_operator", 1, 1),
+        ),
+    ),
+    (
+        "nary_expression", None, "grammar_root",
+        "sd05.expression.additive.binary.right.v1",
+    ): StructureKindSchema(
+        structure_kind="nary_expression",
+        origin_kind="grammar_root",
+        structure_rule_id="sd05.expression.additive.binary.right.v1",
+        component_list_kind=None,
+        allowed_component_roles=("additive_left_operand", "additive_right_operand"),
+        required_role_cardinality=(
+            ("additive_left_operand", 1, 1, ("child_hypothesis",)),
+            ("additive_right_operand", 1, 1, ("child_hypothesis",)),
+        ),
+        allowed_child_structure_kinds=_COMPOSITE_EXPRESSION_CHILD_KINDS,
+        required_marker_roles=(
+            ("additive_operator", 1, 1),
+        ),
+    ),
+    (
+        "function_application", None, "grammar_root",
+        "sd05.function.application.v1",
+    ): StructureKindSchema(
+        structure_kind="function_application",
+        origin_kind="grammar_root",
+        structure_rule_id="sd05.function.application.v1",
+        component_list_kind=None,
+        allowed_component_roles=("function_name", "function_argument_list"),
+        required_role_cardinality=(
+            ("function_name", 1, 1, ("token",)),
+            ("function_argument_list", 1, 1, ("child_hypothesis",)),
+        ),
+        allowed_child_structure_kinds=("component_list",),
+        required_marker_roles=(
+            ("delimiter_open", 1, 1),
+            ("delimiter_close", 1, 1),
+        ),
+    ),
+    (
+        "function_application", None, "grammar_root",
+        "sd05.function.application.ambiguous.v1",
+    ): StructureKindSchema(
+        structure_kind="function_application",
+        origin_kind="grammar_root",
+        structure_rule_id="sd05.function.application.ambiguous.v1",
+        component_list_kind=None,
+        allowed_component_roles=("identifier", "function_argument_list"),
+        required_role_cardinality=(
+            ("identifier", 1, 1, ("token",)),
+            ("function_argument_list", 1, 1, ("child_hypothesis",)),
+        ),
+        allowed_child_structure_kinds=("component_list",),
+        required_marker_roles=(
+            ("delimiter_open", 1, 1),
+            ("delimiter_close", 1, 1),
+        ),
     ),
     (
         "function_application", None, "grammar_root",
@@ -536,10 +684,43 @@ STRUCTURE_KIND_SCHEMAS: Mapping[
         component_list_kind="function_argument_list",
         allowed_component_roles=("function_argument",),
         required_role_cardinality=(
-            ("function_argument", 1, 1, ("token",)),
+            ("function_argument", 1, 1, ("child_hypothesis",)),
         ),
-        allowed_child_structure_kinds=(),
+        allowed_child_structure_kinds=_COMPOSITE_EXPRESSION_CHILD_KINDS,
         required_marker_roles=(),
+    ),
+    (
+        "component_list", "function_argument_list", "grammar_root",
+        "sd05.function.argument_list.pair.v1",
+    ): StructureKindSchema(
+        structure_kind="component_list",
+        origin_kind="grammar_root",
+        structure_rule_id="sd05.function.argument_list.pair.v1",
+        component_list_kind="function_argument_list",
+        allowed_component_roles=("function_argument",),
+        required_role_cardinality=(
+            ("function_argument", 2, 2, ("child_hypothesis",)),
+        ),
+        allowed_child_structure_kinds=_COMPOSITE_EXPRESSION_CHILD_KINDS,
+        required_marker_roles=(("argument_separator", 1, 1),),
+    ),
+    (
+        "component_list", "function_argument_list", "grammar_root",
+        "sd05.function.argument_list.nary.v1",
+    ): StructureKindSchema(
+        structure_kind="component_list",
+        origin_kind="grammar_root",
+        structure_rule_id="sd05.function.argument_list.nary.v1",
+        component_list_kind="function_argument_list",
+        allowed_component_roles=("function_argument_list", "function_argument"),
+        required_role_cardinality=(
+            ("function_argument_list", 1, 1, ("child_hypothesis",)),
+            ("function_argument", 1, 1, ("child_hypothesis",)),
+        ),
+        allowed_child_structure_kinds=(
+            "component_list", *_COMPOSITE_EXPRESSION_CHILD_KINDS,
+        ),
+        required_marker_roles=(("argument_separator", 1, 1),),
     ),
     (
         "component_list", "script_operand_list", "grammar_root",
@@ -581,10 +762,10 @@ STRUCTURE_KIND_SCHEMAS: Mapping[
 })
 
 
-def _rhs_positions_for_exact_roles(
+def _rhs_role_entries_for_exact_roles(
     exact_production_id: str,
     expected: tuple[tuple[str, str, str | None, str | None], ...],
-) -> dict[str, int] | None:
+) -> tuple[RhsRolePosition, ...] | None:
     admission = SD05_PRODUCTION_ADMISSION.get(exact_production_id)
     if admission is None:
         return None
@@ -597,7 +778,45 @@ def _rhs_positions_for_exact_roles(
     ) for item in positions)
     if actual != expected:
         return None
+    return positions
+
+
+def _rhs_positions_for_exact_roles(
+    exact_production_id: str,
+    expected: tuple[tuple[str, str, str | None, str | None], ...],
+) -> dict[str, int] | None:
+    positions = _rhs_role_entries_for_exact_roles(exact_production_id, expected)
+    if positions is None:
+        return None
     return {item.role: item.rhs_index for item in positions}
+
+
+_FUNCTION_ARGUMENT_LIST_ROLE_EXPECTATIONS: Mapping[
+    str, tuple[tuple[str, str, str | None, str | None], ...]
+] = MappingProxyType({
+    "sd05.function.argument_list.single.v1": (
+        ("child", "function_argument", "child_hypothesis", "function_argument"),
+    ),
+    "sd05.function.argument_list.pair.v1": (
+        ("child", "function_argument", "child_hypothesis", "function_argument"),
+        ("marker", "argument_separator", None, None),
+        ("child", "function_argument", "child_hypothesis", "function_argument"),
+    ),
+    "sd05.function.argument_list.nary.v1": (
+        ("child", "function_argument_list", "child_hypothesis", "function_argument_list"),
+        ("marker", "argument_separator", None, None),
+        ("child", "function_argument", "child_hypothesis", "function_argument"),
+    ),
+})
+
+
+def _function_argument_list_role_positions(
+    exact_production_id: str,
+) -> tuple[RhsRolePosition, ...] | None:
+    expected = _FUNCTION_ARGUMENT_LIST_ROLE_EXPECTATIONS.get(exact_production_id)
+    if expected is None:
+        return None
+    return _rhs_role_entries_for_exact_roles(exact_production_id, expected)
 
 
 class NotationDirectComponentReference(BaseModel):
@@ -1068,7 +1287,8 @@ def _grammar_script_root_hypotheses(
     tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
     observations_by_id = {item.observation_id: item for item in spatial_map.observations}
     reports = tuple(sorted(item.report_id for item in relationship_graph.enumeration_reports))
-    production_id = "sd05.expression.script_attachment.postfix_list.v1"
+    script_root_production_id = "sd05.expression.script_attachment.postfix_list.v1"
+    production_id = script_root_production_id
     prime_production_id = "notation.prime.postfix.v1"
     script_after_prime_production_id = (
         "notation.expression.script_attachment.after_prime.v1"
@@ -1187,6 +1407,381 @@ def _grammar_script_root_hypotheses(
             **payload,
         )
 
+    def exact_token_ids(node: dict[str, object]) -> tuple[str, ...] | None:
+        value = node.get("token_ids", ())
+        if not isinstance(value, (list, tuple)) or any(
+            not isinstance(token_id, str) for token_id in value
+        ):
+            return None
+        return tuple(cast("str", token_id) for token_id in value)
+
+    def marker_references_for_rhs(
+        candidate: NotationCandidate,
+        node: dict[str, object],
+        owner_path: tuple[NotationOwnerReference, ...],
+        role: NotationMarkerRole,
+    ) -> tuple[
+        tuple[NotationMarkerRoleReference, ...], str, tuple[str, ...]
+    ] | None:
+        token_ids = exact_token_ids(node)
+        if token_ids is None or len(token_ids) != 1 or token_ids[0] not in tokens_by_id:
+            return None
+        token_id = token_ids[0]
+        token = tokens_by_id[token_id]
+        coverage = _claim_coverage_for_tokens(
+            (token_id,), candidate_set, claims_by_candidate
+        )
+        if not coverage or not token.source_observation_ids:
+            return None
+        references: list[NotationMarkerRoleReference] = []
+        for observation_id in token.source_observation_ids:
+            observation = observations_by_id.get(observation_id)
+            source_range = observation_text_range(observation_id)
+            if observation is None or source_range is None:
+                return None
+            references.append(NotationMarkerRoleReference(
+                source_observation_id=observation_id,
+                source_token_id=token_id,
+                source_text_codepoint_range=source_range,
+                claim_coverage=coverage,
+                consuming=True,
+                role=role,
+                coordinate_space=observation.coordinate_space,
+                owner_path=owner_path,
+            ))
+        if not references:
+            return None
+        return (
+            tuple(references),
+            token_id,
+            tuple(sorted({str(item.claim_id) for item in coverage})),
+        )
+
+    def make_grammar_root_hypothesis(
+        candidate: NotationCandidate,
+        node: dict[str, object],
+        owner_path: tuple[NotationOwnerReference, ...],
+        production_ids: tuple[str, ...],
+        *,
+        expected_disposition: str,
+        structure_kind: StructureKindName,
+        component_list_kind: ComponentListKind | None,
+        direct_components: tuple[NotationDirectComponentReference, ...],
+        role_assignments: tuple[NotationComponentRoleAssignment, ...],
+        children: tuple[NotationStructureHypothesis, ...] = (),
+        marker_references: tuple[NotationMarkerRoleReference, ...] = (),
+    ) -> NotationStructureHypothesis | None:
+        production_id = str(node.get("production_id", ""))
+        admission = SD05_PRODUCTION_ADMISSION.get(production_id)
+        if (
+            admission is None
+            or admission.disposition != expected_disposition
+            or admission.structure_kind != structure_kind
+            or (
+                component_list_kind is not None
+                and component_list_kind not in admission.component_list_kind_options
+            )
+            or STRUCTURE_KIND_SCHEMAS.get((
+                structure_kind,
+                component_list_kind,
+                "grammar_root",
+                production_id,
+            )) is None
+        ):
+            return None
+        forest_id = forest_node_id(candidate, node)
+        if forest_id is None:
+            return None
+
+        children_by_id = {item.hypothesis_id: item for item in children}
+        child_references = tuple(
+            item for item in direct_components
+            if item.reference_kind == "child_hypothesis"
+        )
+        if any(item.reference_id not in children_by_id for item in child_references):
+            return None
+        source_token_ids = {
+            token_id
+            for item in direct_components
+            if item.reference_kind == "token"
+            for token_id in item.source_token_ids
+        }
+        source_token_ids.update(
+            token_id for child in children for token_id in child.recursive_source_token_ids
+        )
+        source_token_ids.update(
+            item.source_token_id for item in marker_references
+            if item.consuming and item.source_token_id is not None
+        )
+        ordered_token_ids = tuple(sorted(
+            source_token_ids,
+            key=lambda token_id: (
+                tokens_by_id[token_id].source_order_start,
+                tokens_by_id[token_id].source_order_end,
+                token_id,
+            ),
+        ))
+        node_token_ids = exact_token_ids(node)
+        if (
+            node_token_ids is None
+            or not node_token_ids
+            or any(token_id not in tokens_by_id for token_id in node_token_ids)
+            or node_token_ids != ordered_token_ids
+        ):
+            return None
+        source_observation_ids = tuple(dict.fromkeys((
+            *(source_id for item in direct_components
+              for source_id in item.source_observation_ids),
+            *(source_id for child in children for source_id in child.source_observation_ids),
+            *(item.source_observation_id for item in marker_references),
+        )))
+        if any(source_id not in observations_by_id for source_id in source_observation_ids):
+            return None
+        coordinate_spaces = {
+            observations_by_id[source_id].coordinate_space
+            for source_id in source_observation_ids
+            if observations_by_id[source_id].coordinate_space is not None
+        }
+        direct_operand_token_ids = tuple(
+            token_id for item in direct_components
+            if item.reference_kind == "token"
+            for token_id in item.source_token_ids
+        )
+        direct_marker_token_ids = tuple(dict.fromkeys(
+            item.source_token_id for item in marker_references
+            if item.consuming and item.source_token_id is not None
+        ))
+        claim_ids = tuple(sorted({
+            str(coverage.claim_id)
+            for item in direct_components for coverage in item.claim_coverage
+        } | {
+            claim_id for child in children for claim_id in child.claim_ids
+        } | {
+            str(coverage.claim_id)
+            for marker in marker_references for coverage in marker.claim_coverage
+        }))
+        return make_hypothesis({
+            "projected_structure_id": None,
+            "structure_kind": structure_kind,
+            "component_list_kind": component_list_kind,
+            "completeness": "complete",
+            "missing_role_reason_codes": (),
+            "origin_kind": "grammar_root",
+            "root_production_id": production_id,
+            "grammar_root_node_id": forest_id,
+            "synthesis_rule_id": None,
+            "structure_kind_schema_version": STRUCTURE_KIND_SCHEMA_VERSION,
+            "structure_family_id": _digest({
+                "archive_id": spatial_map.archive_id,
+                "grammar_root_node_id": forest_id,
+                "production_id": production_id,
+                "token_ids": ordered_token_ids,
+            }),
+            "archive_id": spatial_map.archive_id,
+            "source_index_sha256": spatial_map.source_index_sha256,
+            "page_number": spatial_map.page_number,
+            "coordinate_space": next(iter(coordinate_spaces)) if len(coordinate_spaces) == 1 else None,
+            "owner_path": owner_path,
+            "direct_components": direct_components,
+            "role_assignments": role_assignments,
+            "marker_role_references": marker_references,
+            "marker_observation_ids": tuple(sorted({
+                item.source_observation_id for item in marker_references
+            })),
+            "direct_operand_token_ids": direct_operand_token_ids,
+            "direct_marker_token_ids": direct_marker_token_ids,
+            "recursive_source_token_ids": ordered_token_ids,
+            "source_observation_ids": source_observation_ids,
+            "claim_ids": claim_ids,
+            "evidence_edge_ids": (),
+            "grammar_candidate_ids": (candidate.candidate_id,),
+            "grammar_production_ids": production_ids,
+            "enumeration_report_ids": reports,
+            "disposition": "candidate",
+            "reason_codes": (),
+            "rule_version": RESOLVER_RULE_VERSION,
+        })
+
+    def make_identifier_expression_hypothesis(
+        candidate: NotationCandidate,
+        node: dict[str, object],
+        owner_path: tuple[NotationOwnerReference, ...],
+        production_ids: tuple[str, ...],
+    ) -> NotationStructureHypothesis | None:
+        production_id = "sd05.lexical.identifier_alternative.v1"
+        positions = _rhs_positions_for_exact_roles(production_id, (
+            ("token", "identifier", None, "identifier"),
+        ))
+        if positions is None or node.get("production_id") != production_id:
+            return None
+        rhs = node.get("rhs_children", ())
+        if not isinstance(rhs, list) or len(rhs) != len(positions):
+            return None
+        identifier_node = rhs[positions["identifier"]]
+        if not isinstance(identifier_node, dict):
+            return None
+        token_ids = tuple(identifier_node.get("token_ids", ()))
+        if len(token_ids) != 1:
+            return None
+        reference = token_reference(
+            token_ids[0], "identifier", None, rule_id=production_id
+        )
+        if reference is None:
+            return None
+        return make_grammar_root_hypothesis(
+            candidate,
+            node,
+            owner_path,
+            production_ids,
+            expected_disposition="CONDITIONAL_ROOT",
+            structure_kind="expression",
+            component_list_kind=None,
+            direct_components=(reference[0],),
+            role_assignments=(reference[1],),
+        )
+
+    def make_marker_references_for_rhs(
+        candidate: NotationCandidate,
+        marker_node: dict[str, object],
+        role: str,
+        owner_path: tuple[NotationOwnerReference, ...],
+    ) -> tuple[tuple[NotationMarkerRoleReference, ...], str] | None:
+        reference_data = marker_references_for_rhs(
+            candidate,
+            marker_node,
+            owner_path,
+            cast("NotationMarkerRole", role),
+        )
+        if reference_data is None:
+            return None
+        references, token_id, _claim_ids = reference_data
+        return references, token_id
+
+    def make_grouped_expression_hypothesis(
+        candidate: NotationCandidate,
+        node: dict[str, object],
+        owner_path: tuple[NotationOwnerReference, ...],
+        production_ids: tuple[str, ...],
+    ) -> NotationStructureHypothesis | None:
+        production_id = str(node.get("production_id", ""))
+        expected = (
+            ("marker", "delimiter_open", None, None),
+            ("child", "general_expression", "child_hypothesis", "general_expression"),
+            ("marker", "delimiter_close", None, None),
+        )
+        if production_id not in {
+            "sd05.expression.grouped.v1",
+            "sd05.expression.grouped.bracket.v1",
+        }:
+            return None
+        positions = _rhs_positions_for_exact_roles(production_id, expected)
+        if positions is None or node.get("production_id") != production_id:
+            return None
+        rhs = node.get("rhs_children", ())
+        if not isinstance(rhs, list) or len(rhs) != len(positions):
+            return None
+        inner_node = rhs[positions["general_expression"]]
+        open_node = rhs[positions["delimiter_open"]]
+        close_node = rhs[positions["delimiter_close"]]
+        if not all(isinstance(item, dict) for item in (inner_node, open_node, close_node)):
+            return None
+        inner = make_composite_expression_hypothesis(
+            candidate, inner_node, owner_path, production_ids
+        )
+        if inner is None:
+            return None
+        open_marker = make_marker_references_for_rhs(
+            candidate, open_node, "delimiter_open", owner_path
+        )
+        close_marker = make_marker_references_for_rhs(
+            candidate, close_node, "delimiter_close", owner_path
+        )
+        if open_marker is None or close_marker is None:
+            return None
+        inner_reference = child_reference(
+            inner, "general_expression", None, production_id
+        )
+        hypothesis = make_grammar_root_hypothesis(
+            candidate,
+            node,
+            owner_path,
+            production_ids,
+            expected_disposition="STRUCTURAL_ROOT",
+            structure_kind="fence",
+            component_list_kind=None,
+            direct_components=(inner_reference[0],),
+            role_assignments=(inner_reference[1],),
+            children=(inner,),
+            marker_references=(*open_marker[0], *close_marker[0]),
+        )
+        if hypothesis is not None:
+            output.append(inner)
+        return hypothesis
+
+    def make_additive_expression_hypothesis(
+        candidate: NotationCandidate,
+        node: dict[str, object],
+        owner_path: tuple[NotationOwnerReference, ...],
+        production_ids: tuple[str, ...],
+    ) -> NotationStructureHypothesis | None:
+        production_id = str(node.get("production_id", ""))
+        expected = (
+            ("child", "additive_left_operand", "child_hypothesis", None),
+            ("marker", "additive_operator", None, None),
+            ("child", "additive_right_operand", "child_hypothesis", None),
+        )
+        if production_id not in {
+            "sd05.expression.additive.binary.v1",
+            "sd05.expression.additive.binary.right.v1",
+        }:
+            return None
+        positions = _rhs_positions_for_exact_roles(production_id, expected)
+        if positions is None or node.get("production_id") != production_id:
+            return None
+        rhs = node.get("rhs_children", ())
+        if not isinstance(rhs, list) or len(rhs) != len(positions):
+            return None
+        left_node = rhs[positions["additive_left_operand"]]
+        marker_node = rhs[positions["additive_operator"]]
+        right_node = rhs[positions["additive_right_operand"]]
+        if not all(isinstance(item, dict) for item in (left_node, marker_node, right_node)):
+            return None
+        left = make_composite_expression_hypothesis(
+            candidate, left_node, owner_path, production_ids
+        )
+        right = make_composite_expression_hypothesis(
+            candidate, right_node, owner_path, production_ids
+        )
+        if left is None or right is None:
+            return None
+        operator_marker = make_marker_references_for_rhs(
+            candidate, marker_node, "additive_operator", owner_path
+        )
+        if operator_marker is None:
+            return None
+        left_reference = child_reference(
+            left, "additive_left_operand", None, production_id
+        )
+        right_reference = child_reference(
+            right, "additive_right_operand", None, production_id
+        )
+        hypothesis = make_grammar_root_hypothesis(
+            candidate,
+            node,
+            owner_path,
+            production_ids,
+            expected_disposition="STRUCTURAL_ROOT",
+            structure_kind="nary_expression",
+            component_list_kind=None,
+            direct_components=(left_reference[0], right_reference[0]),
+            role_assignments=(left_reference[1], right_reference[1]),
+            children=(left, right),
+            marker_references=operator_marker[0],
+        )
+        if hypothesis is not None:
+            output.extend((left, right))
+        return hypothesis
+
     def make_prime_hypothesis(
         candidate: NotationCandidate,
         node: dict[str, object],
@@ -1232,8 +1827,20 @@ def _grammar_script_root_hypotheses(
             direct = (base_reference[0],)
             assignments = (base_reference[1],)
             base_token_ids = base_child.recursive_source_token_ids
-        elif base_node.get("production_id") == production_id:
+        elif base_node.get("production_id") == script_root_production_id:
             base_child = make_script_root_hypothesis(
+                candidate, base_node, owner_path, production_ids
+            )
+            if base_child is None:
+                return None
+            base_reference = child_reference(
+                base_child, base_role, None, prime_production_id
+            )
+            direct = (base_reference[0],)
+            assignments = (base_reference[1],)
+            base_token_ids = base_child.recursive_source_token_ids
+        elif base_node.get("production_id") in _COMPOSITE_PRIME_BASE_PRODUCTION_IDS:
+            base_child = make_composite_expression_hypothesis(
                 candidate, base_node, owner_path, production_ids
             )
             if base_child is None:
@@ -1804,78 +2411,201 @@ def _grammar_script_root_hypotheses(
         owner_path: tuple[NotationOwnerReference, ...],
         production_ids: tuple[str, ...],
     ) -> NotationStructureHypothesis | None:
-        list_production_id = "sd05.function.argument_list.single.v1"
-        positions = _rhs_positions_for_exact_roles(list_production_id, (
-            ("child", "function_argument", "child_hypothesis", "function_argument"),
+        list_production_id = str(node.get("production_id", ""))
+        role_positions = _function_argument_list_role_positions(list_production_id)
+        if role_positions is None:
+            return None
+        rhs = node.get("rhs_children", ())
+        if not isinstance(rhs, list) or len(rhs) != len(role_positions):
+            return None
+        direct: list[NotationDirectComponentReference] = []
+        assignments: list[NotationComponentRoleAssignment] = []
+        children: list[NotationStructureHypothesis] = []
+        marker_references: tuple[NotationMarkerRoleReference, ...] = ()
+
+        if list_production_id == "sd05.function.argument_list.single.v1":
+            if role_positions[0].ordinal != 0 or role_positions[0].ordinal_mode != "fixed":
+                return None
+            argument_node = rhs[role_positions[0].rhs_index]
+            if not isinstance(argument_node, dict):
+                return None
+            argument = make_composite_expression_hypothesis(
+                candidate, argument_node, owner_path, production_ids
+            )
+            if argument is None:
+                return None
+            argument_reference = child_reference(
+                argument, "function_argument", None, list_production_id
+            )
+            direct.append(argument_reference[0])
+            assignments.append(argument_reference[1])
+            children.append(argument)
+        elif list_production_id == "sd05.function.argument_list.pair.v1":
+            argument_positions = (role_positions[0], role_positions[2])
+            if tuple(item.ordinal for item in argument_positions) != (0, 1) or any(
+                item.ordinal_mode != "fixed" for item in argument_positions
+            ) or (
+                role_positions[1].ordinal is not None
+                or role_positions[1].ordinal_mode != "fixed"
+            ):
+                return None
+            arguments: list[NotationStructureHypothesis] = []
+            for position in argument_positions:
+                argument_node = rhs[position.rhs_index]
+                if not isinstance(argument_node, dict):
+                    return None
+                argument = make_composite_expression_hypothesis(
+                    candidate, argument_node, owner_path, production_ids
+                )
+                if argument is None:
+                    return None
+                reference, assignment = child_reference(
+                    argument, "function_argument", position.ordinal,
+                    list_production_id,
+                )
+                direct.append(reference)
+                assignments.append(assignment)
+                arguments.append(argument)
+            separator = rhs[role_positions[1].rhs_index]
+            if not isinstance(separator, dict):
+                return None
+            separator_projection = make_marker_references_for_rhs(
+                candidate, separator, "argument_separator", owner_path
+            )
+            if separator_projection is None:
+                return None
+            marker_references = separator_projection[0]
+            children.extend(arguments)
+        else:
+            list_position, separator_position, argument_position = role_positions
+            if (
+                list_position.ordinal != 0
+                or list_position.ordinal_mode != "fixed"
+                or separator_position.ordinal is not None
+                or separator_position.ordinal_mode != "fixed"
+                or argument_position.ordinal_mode != "append"
+                or argument_position.ordinal is not None
+            ):
+                return None
+            child_list_node = rhs[list_position.rhs_index]
+            separator_node = rhs[separator_position.rhs_index]
+            argument_node = rhs[argument_position.rhs_index]
+            if not all(isinstance(item, dict) for item in (
+                child_list_node, separator_node, argument_node,
+            )):
+                return None
+            child_list = make_function_argument_list(
+                candidate, child_list_node, owner_path, production_ids
+            )
+            argument = make_composite_expression_hypothesis(
+                candidate, argument_node, owner_path, production_ids
+            )
+            separator_projection = make_marker_references_for_rhs(
+                candidate, separator_node, "argument_separator", owner_path
+            )
+            if child_list is None or argument is None or separator_projection is None:
+                return None
+            list_reference = child_reference(
+                child_list, "function_argument_list", None, list_production_id
+            )
+            argument_reference = child_reference(
+                argument, "function_argument", None, list_production_id
+            )
+            direct.extend((list_reference[0], argument_reference[0]))
+            assignments.extend((list_reference[1], argument_reference[1]))
+            children.extend((child_list, argument))
+            marker_references = separator_projection[0]
+        hypothesis = make_grammar_root_hypothesis(
+            candidate,
+            node,
+            owner_path,
+            production_ids,
+            expected_disposition="STRUCTURAL_COMPONENT",
+            structure_kind="component_list",
+            component_list_kind="function_argument_list",
+            direct_components=tuple(direct),
+            role_assignments=tuple(assignments),
+            children=tuple(children),
+            marker_references=marker_references,
+        )
+        if hypothesis is not None:
+            output.extend(children)
+        return hypothesis
+
+    def make_function_application_hypothesis(
+        candidate: NotationCandidate,
+        node: dict[str, object],
+        owner_path: tuple[NotationOwnerReference, ...],
+        production_ids: tuple[str, ...],
+    ) -> NotationStructureHypothesis | None:
+        production_id = str(node.get("production_id", ""))
+        if production_id == "sd05.function.application.v1":
+            name_role = "function_name"
+        elif production_id == "sd05.function.application.ambiguous.v1":
+            name_role = "identifier"
+        else:
+            return None
+        positions = _rhs_positions_for_exact_roles(production_id, (
+            ("token", name_role, None, name_role),
+            ("marker", "delimiter_open", None, None),
+            ("child", "function_argument_list", "child_hypothesis", "function_argument_list"),
+            ("marker", "delimiter_close", None, None),
         ))
-        if positions is None or node.get("production_id") != list_production_id:
+        if positions is None:
             return None
         rhs = node.get("rhs_children", ())
         if not isinstance(rhs, list) or len(rhs) != len(positions):
             return None
-        argument_node = rhs[positions["function_argument"]]
-        if not isinstance(argument_node, dict):
+        name_node = rhs[positions[name_role]]
+        open_node = rhs[positions["delimiter_open"]]
+        argument_list_node = rhs[positions["function_argument_list"]]
+        close_node = rhs[positions["delimiter_close"]]
+        if not all(isinstance(item, dict) for item in (
+            name_node, open_node, argument_list_node, close_node,
+        )):
             return None
-        argument_token_ids = tuple(argument_node.get("token_ids", ()))
-        if len(argument_token_ids) != 1 or argument_token_ids[0] not in tokens_by_id:
+        name_token_ids = tuple(name_node.get("token_ids", ()))
+        if len(name_token_ids) != 1 or name_token_ids[0] not in tokens_by_id:
             return None
-        argument = token_reference(
-            argument_token_ids[0],
-            "function_argument",
+        name_reference = token_reference(
+            name_token_ids[0],
+            cast("StructureComponentRole", name_role),
             None,
-            rule_id=list_production_id,
+            rule_id=production_id,
         )
-        forest_id = forest_node_id(candidate, node)
-        if argument is None or forest_id is None:
+        if name_reference is None:
             return None
-        token = tokens_by_id[argument_token_ids[0]]
-        coordinate_spaces = {
-            observations_by_id[source_id].coordinate_space
-            for source_id in token.source_observation_ids
-            if source_id in observations_by_id
-            and observations_by_id[source_id].coordinate_space is not None
-        }
-        hypothesis = make_hypothesis({
-            "projected_structure_id": None,
-            "structure_kind": "component_list",
-            "component_list_kind": "function_argument_list",
-            "completeness": "complete",
-            "missing_role_reason_codes": (),
-            "origin_kind": "grammar_root",
-            "root_production_id": list_production_id,
-            "grammar_root_node_id": forest_id,
-            "synthesis_rule_id": None,
-            "structure_kind_schema_version": STRUCTURE_KIND_SCHEMA_VERSION,
-            "structure_family_id": _digest({
-                "archive_id": spatial_map.archive_id,
-                "grammar_root_node_id": forest_id,
-                "production_id": list_production_id,
-                "token_ids": argument_token_ids,
-            }),
-            "archive_id": spatial_map.archive_id,
-            "source_index_sha256": spatial_map.source_index_sha256,
-            "page_number": spatial_map.page_number,
-            "coordinate_space": next(iter(coordinate_spaces)) if len(coordinate_spaces) == 1 else None,
-            "owner_path": owner_path,
-            "direct_components": (argument[0],),
-            "role_assignments": (argument[1],),
-            "marker_role_references": (),
-            "marker_observation_ids": (),
-            "direct_operand_token_ids": argument_token_ids,
-            "direct_marker_token_ids": (),
-            "recursive_source_token_ids": argument_token_ids,
-            "source_observation_ids": token.source_observation_ids,
-            "claim_ids": tuple(sorted({
-                str(item.claim_id) for item in argument[0].claim_coverage
-            })),
-            "evidence_edge_ids": (),
-            "grammar_candidate_ids": (candidate.candidate_id,),
-            "grammar_production_ids": production_ids,
-            "enumeration_report_ids": reports,
-            "disposition": "candidate",
-            "reason_codes": (),
-            "rule_version": RESOLVER_RULE_VERSION,
-        })
+        argument_list = make_function_argument_list(
+            candidate, argument_list_node, owner_path, production_ids
+        )
+        if argument_list is None:
+            return None
+        open_markers = make_marker_references_for_rhs(
+            candidate, open_node, "delimiter_open", owner_path
+        )
+        close_markers = make_marker_references_for_rhs(
+            candidate, close_node, "delimiter_close", owner_path
+        )
+        if open_markers is None or close_markers is None:
+            return None
+        argument_reference = child_reference(
+            argument_list, "function_argument_list", None, production_id
+        )
+        hypothesis = make_grammar_root_hypothesis(
+            candidate,
+            node,
+            owner_path,
+            production_ids,
+            expected_disposition="STRUCTURAL_ROOT",
+            structure_kind="function_application",
+            component_list_kind=None,
+            direct_components=(name_reference[0], argument_reference[0]),
+            role_assignments=(name_reference[1], argument_reference[1]),
+            children=(argument_list,),
+            marker_references=(*open_markers[0], *close_markers[0]),
+        )
+        if hypothesis is not None:
+            output.append(argument_list)
         return hypothesis
 
     def make_function_prime_hypothesis(
@@ -2021,6 +2751,79 @@ def _grammar_script_root_hypotheses(
         })
         output.extend((prime_name, argument_list))
         return hypothesis
+
+    def make_composite_expression_hypothesis(
+        candidate: NotationCandidate,
+        node: dict[str, object],
+        owner_path: tuple[NotationOwnerReference, ...],
+        production_ids: tuple[str, ...],
+    ) -> NotationStructureHypothesis | None:
+        """Project only the registered composite productions used by prime bases."""
+        production_id = str(node.get("production_id", ""))
+        if production_id in {
+            "sd05.expression.grouped.v1",
+            "sd05.expression.grouped.bracket.v1",
+        }:
+            return make_grouped_expression_hypothesis(
+                candidate, node, owner_path, production_ids
+            )
+        if production_id in {
+            "sd05.expression.additive.binary.v1",
+            "sd05.expression.additive.binary.right.v1",
+        }:
+            return make_additive_expression_hypothesis(
+                candidate, node, owner_path, production_ids
+            )
+        if production_id in {
+            "sd05.function.application.v1",
+            "sd05.function.application.ambiguous.v1",
+        }:
+            return make_function_application_hypothesis(
+                candidate, node, owner_path, production_ids
+            )
+        if production_id == "sd05.lexical.identifier_alternative.v1":
+            return make_identifier_expression_hypothesis(
+                candidate, node, owner_path, production_ids
+            )
+        if production_id == prime_production_id:
+            return make_prime_hypothesis(
+                candidate, node, owner_path, production_ids
+            )
+        if production_id == script_root_production_id:
+            return make_script_root_hypothesis(
+                candidate, node, owner_path, production_ids
+            )
+        if production_id == script_after_prime_production_id:
+            return make_script_after_prime_hypothesis(
+                candidate, node, owner_path, production_ids
+            )
+        if production_id == "notation.function.application.prime.v1":
+            return make_function_prime_hypothesis(
+                candidate, node, owner_path, production_ids
+            )
+        if production_id in {
+            "sd05.expression.additive.v1",
+            "sd05.expression.additive.term.v1",
+            "sd05.expression.multiplicative.power.v1",
+            "sd05.expression.power.unary.v1",
+            "sd05.expression.unary.postfix.v1",
+            "sd05.expression.postfix.primary.v1",
+        }:
+            positions = _rhs_positions_for_exact_roles(production_id, (
+                ("child", "untyped_child[0]", "child_hypothesis", None),
+            ))
+            if positions is None:
+                return None
+            rhs = node.get("rhs_children", ())
+            if not isinstance(rhs, list) or len(rhs) != len(positions):
+                return None
+            child = rhs[positions["untyped_child[0]"]]
+            if not isinstance(child, dict):
+                return None
+            return make_composite_expression_hypothesis(
+                candidate, child, owner_path, production_ids
+            )
+        return None
 
     for candidate in candidate_set.candidates:
         for alternative in candidate.parse_alternatives:

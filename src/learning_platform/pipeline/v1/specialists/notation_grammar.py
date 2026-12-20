@@ -43,7 +43,7 @@ CONVENTION_PROFILE_VERSION = "sd05-conventions-1.14"
 PARSER_VERSION = "bounded-earley-sppf-1.6"
 MATERIALIZER_VERSION = "sd05-materializer-2.0"
 PRODUCTION_ADMISSION_VERSION = "sd05-production-admission-1.1"
-RHS_ROLE_MAP_VERSION = "sd05-rhs-role-map-1.1"
+RHS_ROLE_MAP_VERSION = "sd05-rhs-role-map-1.2"
 
 ParseAdmissionContext = Literal[
     "document_root", "geometry_component", "operand_component",
@@ -685,6 +685,8 @@ _MARKER_ROLE_ROWS: Mapping[str, tuple[tuple[int, str], ...]] = MappingProxyType(
     "sd05.chemistry.reaction_side.composition.v1": ((1, "participant_separator"),),
     "sd05.function.application.v1": ((1, "delimiter_open"), (3, "delimiter_close")),
     "sd05.function.application.ambiguous.v1": ((1, "delimiter_open"), (3, "delimiter_close")),
+    "sd05.function.argument_list.pair.v1": ((1, "argument_separator"),),
+    "sd05.function.argument_list.nary.v1": ((1, "argument_separator"),),
     "sd05.function.composition.v1": ((1, "composition_marker"),),
     "sd05.function.power_application.v1": ((1, "power_marker"), (3, "delimiter_open"), (5, "delimiter_close")),
     "sd05.relation.binary.v1": ((1, "relation_marker"),),
