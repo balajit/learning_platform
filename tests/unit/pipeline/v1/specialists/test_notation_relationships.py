@@ -6477,3 +6477,79 @@ def test_rule_shaped_drawings_remain_neutral_candidates(
         set(token.source_observation_ids).issubset(text_character_ids)
         for token in candidate_set.tokens
     )
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected_base_production"),
+    (
+        ("(a+b)'", "sd05.expression.grouped.v1"),
+        ("f(x)'", "sd05.function.application.v1"),
+    ),
+)
+def test_prime_projection_owns_grouped_additive_and_function_bases(
+    tmp_path: Path,
+    expression: str,
+    expected_base_production: str,
+) -> None:
+    source = tmp_path / "composite-prime-base.pdf"
+    document = pymupdf.open()  # type: ignore[no-untyped-call]
+    page = document.new_page(width=300, height=120)
+    page.insert_text((40, 70), expression, fontname="cour", fontsize=14)
+    document.save(source)  # type: ignore[no-untyped-call]
+    document.close()  # type: ignore[no-untyped-call]
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document_model = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document_model, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    resolution = resolve_notation_candidates(spatial_map, graph, candidate_set)
+
+    hypotheses = {item.hypothesis_id: item for item in resolution.structure_hypotheses}
+    prime = next(
+        item for item in hypotheses.values()
+        if item.root_production_id == "notation.prime.postfix.v1"
+    )
+    base_reference = next(
+        item for item in prime.direct_components
+        if item.role == "prime_base"
+    )
+    assert base_reference.reference_kind == "child_hypothesis"
+    base = hypotheses[base_reference.reference_id]
+    assert base.root_production_id == expected_base_production
+    assert base.structure_kind == (
+        "fence" if expected_base_production == "sd05.expression.grouped.v1"
+        else "function_application"
+    )
+    assert set(base.recursive_source_token_ids).issubset(
+        set(prime.recursive_source_token_ids)
+    )
+    assert base.claim_ids
+    assert prime.claim_ids.issuperset(base.claim_ids)
+
+    if expected_base_production == "sd05.expression.grouped.v1":
+        expression_reference = next(
+            item for item in base.direct_components
+            if item.role == "general_expression"
+        )
+        additive = hypotheses[expression_reference.reference_id]
+        assert additive.root_production_id == "sd05.expression.additive.binary.v1"
+        assert additive.structure_kind == "nary_expression"
+        assert {item.role for item in additive.direct_components} == {
+            "additive_left_operand", "additive_right_operand",
+        }
+        assert len(additive.marker_role_references) == 1
+        assert additive.marker_role_references[0].role == "additive_operator"
+    else:
+        assert {item.role for item in base.direct_components} == {
+            "function_name", "function_argument_list",
+        }
+        assert {item.role for item in base.marker_role_references} == {
+            "delimiter_open", "delimiter_close",
+        }
+
+    validations = {item.hypothesis_id: item for item in resolution.ownership_validations}
+    assert validations[prime.hypothesis_id].disposition == "valid"
+    assert validations[base.hypothesis_id].disposition == "valid"
