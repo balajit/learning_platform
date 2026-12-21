@@ -1,16 +1,20 @@
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import math
+import os
 import subprocess
 import sys
+import time
 from collections import OrderedDict, defaultdict
 from copy import deepcopy
+from functools import wraps
 from pathlib import Path
 from statistics import median
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pymupdf
@@ -130,12 +134,133 @@ from learning_platform.pipeline.v1.specialists.page_layout import (
 )
 
 _claim_inputs_by_archive: dict[str, tuple[CaptureArchive, SourceObservationIndex]] = {}
+_CLAIM_INPUTS_MAX = 16
 _CAPTURE_MAP_CACHE_MAX_UNPINNED = 4
+_CAPTURE_CACHE_MEMORY_BYTES = 1_000_000_000
+_DOWNSTREAM_CACHE_MAX = 8
 _capture_map_cache: OrderedDict[
     str, tuple[CaptureArchive, SourceObservationIndex, PageSpatialMap]
 ] = OrderedDict()
+_capture_cache_bytes: int = 0
 _pinned_capture_map_cache_keys: set[str] = set()
+_downstream_cache: OrderedDict[
+    str, tuple[Any, Any, Any]
+] = OrderedDict()
 _default_source_pdf_bytes: bytes | None = None
+
+
+_test_timings: list[tuple[str, float]] = []
+
+
+def time_test(func):
+    """Decorator that times a test function and records its duration."""
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        try:
+            return func(*args, **kwargs)
+        finally:
+            elapsed = time.perf_counter() - start
+            _test_timings.append((func.__name__, elapsed))
+
+    return wrapper
+
+
+def _report_test_timings() -> None:
+    """Report the 20 slowest instrumented tests when the process exits."""
+    _test_timings.sort(key=lambda item: -item[1])
+    print("\n" + "=" * 70)
+    print("SLOWEST TESTS (test_notation_relationships.py)")
+    print("=" * 70)
+    for name, elapsed in _test_timings[:20]:
+        print(f"  {elapsed:7.3f}s  {name}")
+    print("=" * 70)
+
+
+atexit.register(_report_test_timings)
+
+
+def _store_claim_inputs(
+    archive_id: str, archive: CaptureArchive, source_index: SourceObservationIndex
+) -> None:
+    """Store claim inputs with a bounded eviction policy to cap parent-process RSS."""
+    _claim_inputs_by_archive.pop(archive_id, None)
+    _claim_inputs_by_archive[archive_id] = (archive, source_index)
+    while len(_claim_inputs_by_archive) > _CLAIM_INPUTS_MAX:
+        oldest_id = next(iter(_claim_inputs_by_archive))
+        _claim_inputs_by_archive.pop(oldest_id, None)
+
+
+def _drop_claim_inputs_for_archive(archive_id: str) -> None:
+    """Drop claim inputs unless a pinned cache entry still references this archive.
+
+    Coordinated with capture-cache eviction so that releasing a cached capture
+    entry also releases its claim inputs, unless a pinned entry still needs them.
+    """
+    if any(
+        entry[0].archive_id == archive_id
+        for entry in _capture_map_cache.values()
+    ):
+        return
+    _claim_inputs_by_archive.pop(archive_id, None)
+
+
+def _pdf_hash(source: Path) -> str:
+    """Return a digest of the PDF's current bytes for content-correct identity."""
+    return hashlib.sha256(source.read_bytes()).hexdigest()
+
+
+def _estimate_entry_bytes(
+    archive: CaptureArchive, source_index: SourceObservationIndex, spatial_map: PageSpatialMap
+) -> int:
+    """Rough in-memory byte estimate for one cached capture entry."""
+    try:
+        total = len(archive.evidence_json().encode("utf-8"))
+    except (AttributeError, TypeError):
+        total = 1_000_000  # conservative default for non-archive objects
+    try:
+        total += len(json.dumps(source_index.model_dump(mode="json")).encode("utf-8"))
+    except (AttributeError, TypeError):
+        total += 100_000
+    try:
+        observations = spatial_map.observations
+    except (AttributeError, TypeError):
+        observations = ()
+    for observation in observations:
+        try:
+            total += len(json.dumps(observation.model_dump(mode="json")).encode("utf-8"))
+        except (AttributeError, TypeError):
+            total += 10_000
+    return total
+
+
+def _evict_by_memory(budget_bytes: int) -> None:
+    """Evict least-recently-used unpinned cache entries until under the byte budget."""
+    global _capture_cache_bytes
+    while (
+        _capture_cache_bytes > budget_bytes
+        and len(_capture_map_cache) > len(_pinned_capture_map_cache_keys)
+    ):
+        evicted_key = next(
+            key for key in _capture_map_cache
+            if key not in _pinned_capture_map_cache_keys
+        )
+        evicted_entry = _capture_map_cache.pop(evicted_key)
+        _capture_cache_bytes -= _estimate_entry_bytes(
+            evicted_entry[0], evicted_entry[1], evicted_entry[2]
+        )
+        _drop_claim_inputs_for_archive(evicted_entry[0].archive_id)
+
+
+def _remove_capture_map(cache_key: str) -> None:
+    global _capture_cache_bytes
+    entry = _capture_map_cache.pop(cache_key, None)
+    _pinned_capture_map_cache_keys.discard(cache_key)
+    if entry is None:
+        return
+    _capture_cache_bytes -= _estimate_entry_bytes(entry[0], entry[1], entry[2])
+    _drop_claim_inputs_for_archive(entry[0].archive_id)
 
 
 def _policy_inputs(spatial_map, relationship_graph):
@@ -464,9 +589,14 @@ def _capture_cache_key(
     profile: CaptureProfile,
     *,
     page_number: int,
+    source_pdf_sha256: str | None = None,
 ) -> str:
     identity = {
-        "source_pdf_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+        "source_pdf_sha256": (
+            source_pdf_sha256
+            if source_pdf_sha256 is not None
+            else _pdf_hash(source)
+        ),
         "capture_profile": profile.capture_identity_configuration(),
         "runtime": pymupdf_runtime().model_dump(mode="json"),
         "page_number": page_number,
@@ -488,10 +618,21 @@ def _remember_capture_map(
     *,
     retain: bool,
 ) -> None:
+    global _capture_cache_bytes
+    # Remove any existing entry for this key to avoid double-counting bytes.
+    if cache_key in _capture_map_cache:
+        old_entry = _capture_map_cache.pop(cache_key)
+        _capture_cache_bytes -= _estimate_entry_bytes(
+            old_entry[0], old_entry[1], old_entry[2]
+        )
+        _drop_claim_inputs_for_archive(old_entry[0].archive_id)
     _capture_map_cache[cache_key] = (archive, source_index, spatial_map)
     _capture_map_cache.move_to_end(cache_key)
+    entry_bytes = _estimate_entry_bytes(archive, source_index, spatial_map)
+    _capture_cache_bytes += entry_bytes
     if retain:
         _pinned_capture_map_cache_keys.add(cache_key)
+    # Enforce count bound on unpinned entries.
     while sum(
         key not in _pinned_capture_map_cache_keys for key in _capture_map_cache
     ) > _CAPTURE_MAP_CACHE_MAX_UNPINNED:
@@ -499,7 +640,13 @@ def _remember_capture_map(
             key for key in _capture_map_cache
             if key not in _pinned_capture_map_cache_keys
         )
-        del _capture_map_cache[evicted_key]
+        evicted_entry = _capture_map_cache.pop(evicted_key)
+        _capture_cache_bytes -= _estimate_entry_bytes(
+            evicted_entry[0], evicted_entry[1], evicted_entry[2]
+        )
+        _drop_claim_inputs_for_archive(evicted_entry[0].archive_id)
+    # Enforce memory budget on unpinned entries.
+    _evict_by_memory(_CAPTURE_CACHE_MEMORY_BYTES)
 
 
 def _cached_captured_map(
@@ -507,27 +654,37 @@ def _cached_captured_map(
     tmp_path: Path,
     *,
     retain: bool = False,
+    limits: ProcessingLimits | None = None,
 ) -> tuple[CaptureArchive, PageSpatialMap]:
-    limits = _limits()
+    if limits is None:
+        limits = _limits()
     profile = create_pymupdf_capture_profile(limits)
     page_number = 1
-    cache_key = _capture_cache_key(source, profile, page_number=page_number)
+    source_pdf_sha256 = _pdf_hash(source)
+    cache_key = _capture_cache_key(
+        source,
+        profile,
+        page_number=page_number,
+        source_pdf_sha256=source_pdf_sha256,
+    )
     cached = _capture_map_cache.get(cache_key)
     if cached is not None:
         _capture_map_cache.move_to_end(cache_key)
         if retain:
             _pinned_capture_map_cache_keys.add(cache_key)
         archive, source_index, spatial_map = cached
-        _claim_inputs_by_archive[archive.archive_id] = (archive, source_index)
+        _store_claim_inputs(archive.archive_id, archive, source_index)
         return archive, spatial_map
 
     admitted = admit_source(
-        source, staging_directory=tmp_path / "admitted", limits=limits
+        source,
+        staging_directory=tmp_path / f"admitted-{source_pdf_sha256[:16]}",
+        limits=limits,
     )
     capture_run = capture_pdf_to_archive(
         admitted,
         profile=profile,
-        archive_directory=tmp_path / "archive",
+        archive_directory=tmp_path / f"archive-{source_pdf_sha256[:16]}",
     )
     archive = load_capture_archive(capture_run.archive_path)
     source_index = build_source_observation_index(archive)
@@ -535,7 +692,7 @@ def _cached_captured_map(
     _remember_capture_map(
         cache_key, archive, source_index, spatial_map, retain=retain
     )
-    _claim_inputs_by_archive[archive.archive_id] = (archive, source_index)
+    _store_claim_inputs(archive.archive_id, archive, source_index)
     return archive, spatial_map
 
 
@@ -551,12 +708,58 @@ def _capture_spatial_map(
     return _cached_captured_map(source, tmp_path)
 
 
+def _downstream_cache_key(
+    spatial_map: PageSpatialMap,
+    document: CanonicalDocument,
+) -> str:
+    identity = {
+        "spatial_map": spatial_map.model_dump(mode="json"),
+        "canonical_document": document.model_dump(mode="json"),
+    }
+    payload = json.dumps(
+        identity,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _cached_downstream(
+    spatial_map: PageSpatialMap,
+    document: CanonicalDocument,
+) -> tuple[Any, Any, Any]:
+    """Cache results only when both the spatial map and canonical document match."""
+    key = _downstream_cache_key(spatial_map, document)
+    cached = _downstream_cache.get(key)
+    if cached is not None:
+        _downstream_cache.move_to_end(key)
+        return cached
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    result = (layout_map, graph, candidate_set)
+    _downstream_cache[key] = result
+    _downstream_cache.move_to_end(key)
+    while len(_downstream_cache) > _DOWNSTREAM_CACHE_MAX:
+        _downstream_cache.popitem(last=False)
+    return result
+
+
+@time_test
 def test_capture_map_cache_pins_default_and_bounds_other_entries() -> None:
+    global _capture_cache_bytes
     original_cache = _capture_map_cache.copy()
+    original_claim_inputs = dict(_claim_inputs_by_archive)
     original_pinned_keys = set(_pinned_capture_map_cache_keys)
+    original_cache_bytes = _capture_cache_bytes
     try:
         _capture_map_cache.clear()
+        _claim_inputs_by_archive.clear()
         _pinned_capture_map_cache_keys.clear()
+        _capture_cache_bytes = 0
 
         def remember(key: str, *, retain: bool = False) -> None:
             archive = cast("CaptureArchive", SimpleNamespace(archive_id=key))
@@ -565,12 +768,15 @@ def test_capture_map_cache_pins_default_and_bounds_other_entries() -> None:
             _remember_capture_map(
                 key, archive, source_index, spatial_map, retain=retain
             )
+            _store_claim_inputs(key, archive, source_index)
 
         for index in range(_CAPTURE_MAP_CACHE_MAX_UNPINNED + 1):
             remember(f"entry-{index}")
         assert tuple(_capture_map_cache) == (
             "entry-1", "entry-2", "entry-3", "entry-4"
         )
+        # Evicted claim inputs must also be released from the side map.
+        assert "entry-0" not in _claim_inputs_by_archive
 
         remember("default", retain=True)
         for index in range(5, 10):
@@ -583,17 +789,65 @@ def test_capture_map_cache_pins_default_and_bounds_other_entries() -> None:
             for key in _capture_map_cache
         ) == _CAPTURE_MAP_CACHE_MAX_UNPINNED
         assert len(_capture_map_cache) == _CAPTURE_MAP_CACHE_MAX_UNPINNED + 1
+        # Pinned entry retains its claim inputs; evicted ones do not.
+        assert "default" in _claim_inputs_by_archive
+        assert "entry-1" not in _claim_inputs_by_archive
     finally:
         _capture_map_cache.clear()
         _capture_map_cache.update(original_cache)
+        _claim_inputs_by_archive.clear()
+        _claim_inputs_by_archive.update(
+            {k: v for k, v in original_claim_inputs.items()}
+        )
         _pinned_capture_map_cache_keys.clear()
         _pinned_capture_map_cache_keys.update(original_pinned_keys)
+        _capture_cache_bytes = original_cache_bytes
 
 
+@time_test
+def test_downstream_cache_identity_includes_document_ownership(
+    tmp_path: Path,
+) -> None:
+    original_downstream_cache = _downstream_cache.copy()
+    try:
+        _downstream_cache.clear()
+        archive, spatial_map = _captured_map(tmp_path)
+        single_owner_document = _document_with_owners(archive, one_owner=True)
+        multiple_owner_document = _document_with_owners(archive, one_owner=False)
+        assert single_owner_document.document_id == multiple_owner_document.document_id
+
+        single_result = _cached_downstream(spatial_map, single_owner_document)
+        multiple_result = _cached_downstream(spatial_map, multiple_owner_document)
+        assert single_result[1] is not multiple_result[1]
+
+        def attributed_paragraph_ids(graph: NotationRelationshipGraph) -> set[str]:
+            return {
+                attribution.owner_path[-1].element_id
+                for attribution in graph.owner_attributions
+                if (
+                    attribution.status == "attributed"
+                    and attribution.owner_path
+                    and attribution.owner_path[-1].element_type == "paragraph"
+                )
+            }
+
+        assert len(attributed_paragraph_ids(single_result[1])) == 1
+        assert len(attributed_paragraph_ids(multiple_result[1])) == 2
+    finally:
+        _downstream_cache.clear()
+        _downstream_cache.update(original_downstream_cache)
+
+
+@time_test
 def test_capture_map_cache_reuses_pdf_bytes_and_separates_distinct_content(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    global _capture_cache_bytes
+    original_cache = _capture_map_cache.copy()
+    original_claim_inputs = dict(_claim_inputs_by_archive)
+    original_pinned_keys = set(_pinned_capture_map_cache_keys)
+    original_cache_bytes = _capture_cache_bytes
     first_source = tmp_path / "cache-first.pdf"
     identical_source = tmp_path / "cache-identical.pdf"
     different_source = tmp_path / "cache-different.pdf"
@@ -611,6 +865,22 @@ def test_capture_map_cache_reuses_pdf_bytes_and_separates_distinct_content(
     write_pdf(different_source, f"cache-different-{marker}")
 
     profile = create_pymupdf_capture_profile(_limits())
+    replacement_source = tmp_path / "cache-replacement.pdf"
+    write_pdf(replacement_source, f"before-{marker}")
+    original_stat = replacement_source.stat()
+    original_key = _capture_cache_key(
+        replacement_source, profile, page_number=1
+    )
+    write_pdf(replacement_source, f"after-{marker}")
+    os.utime(
+        replacement_source,
+        ns=(replacement_source.stat().st_atime_ns, original_stat.st_mtime_ns),
+    )
+    replacement_key = _capture_cache_key(
+        replacement_source, profile, page_number=1
+    )
+    assert replacement_key != original_key
+
     default_source_a = tmp_path / "default-source-a.pdf"
     default_source_b = tmp_path / "default-source-b.pdf"
     _source_pdf(default_source_a)
@@ -644,11 +914,12 @@ def test_capture_map_cache_reuses_pdf_bytes_and_separates_distinct_content(
     ):
         work_directory.mkdir()
 
-    cache_keys = (default_key, first_key, different_key)
-    archive_ids: set[str] = set()
+    _capture_map_cache.clear()
+    _claim_inputs_by_archive.clear()
+    _pinned_capture_map_cache_keys.clear()
+    _capture_cache_bytes = 0
     try:
         default_archive, default_map = _captured_map(default_work_a)
-        archive_ids.add(default_archive.archive_id)
         assert capture_calls == 1
         _claim_inputs_by_archive.pop(default_archive.archive_id)
         repeated_default_archive, repeated_default_map = _captured_map(default_work_b)
@@ -658,7 +929,6 @@ def test_capture_map_cache_reuses_pdf_bytes_and_separates_distinct_content(
         assert _claim_inputs_by_archive[default_archive.archive_id][0] is default_archive
 
         first_archive, first_map = _cached_captured_map(first_source, first_work)
-        archive_ids.add(first_archive.archive_id)
         assert capture_calls == 2
 
         _claim_inputs_by_archive.pop(first_archive.archive_id)
@@ -673,15 +943,16 @@ def test_capture_map_cache_reuses_pdf_bytes_and_separates_distinct_content(
         different_archive, _different_map = _cached_captured_map(
             different_source, different_work
         )
-        archive_ids.add(different_archive.archive_id)
         assert capture_calls == 3
         assert different_archive.archive_id != first_archive.archive_id
     finally:
-        for key in cache_keys:
-            _capture_map_cache.pop(key, None)
-            _pinned_capture_map_cache_keys.discard(key)
-        for archive_id in archive_ids:
-            _claim_inputs_by_archive.pop(archive_id, None)
+        for key in tuple(_capture_map_cache):
+            _remove_capture_map(key)
+        _capture_map_cache.update(original_cache)
+        _claim_inputs_by_archive.clear()
+        _claim_inputs_by_archive.update(original_claim_inputs)
+        _pinned_capture_map_cache_keys.update(original_pinned_keys)
+        _capture_cache_bytes = original_cache_bytes
 
 
 def _line_of_sight_control_pdf(path: Path, *, blocker_count: int) -> None:
@@ -796,6 +1067,7 @@ def _assert_candidate_p2_locators(
 
 
 
+@time_test
 def test_texttrace_and_rawdict_character_locators_are_not_positionally_joined(
     tmp_path: Path,
 ) -> None:
@@ -871,6 +1143,7 @@ def test_texttrace_and_rawdict_character_locators_are_not_positionally_joined(
     assert spatial_map.archive_id == archive.archive_id
 
 
+@time_test
 def test_non_text_observations_require_explicit_canonical_source_ownership(
     tmp_path: Path,
 ) -> None:
@@ -970,6 +1243,7 @@ def test_non_text_observations_require_explicit_canonical_source_ownership(
     )
 
 
+@time_test
 def test_missing_drawing_owner_mapping_is_explicit_and_preserves_every_observation(
     tmp_path: Path,
 ) -> None:
@@ -1000,6 +1274,7 @@ def test_missing_drawing_owner_mapping_is_explicit_and_preserves_every_observati
     }.issubset(set(graph.unowned_observation_ids))
 
 
+@time_test
 def test_multiple_and_conflicting_drawing_owner_links_fail_closed(
     tmp_path: Path,
 ) -> None:
@@ -1060,6 +1335,7 @@ def test_multiple_and_conflicting_drawing_owner_links_fail_closed(
     )
 
 
+@time_test
 def test_exact_drawing_link_wins_over_overlapping_owner_geometry_and_is_order_stable(
     tmp_path: Path,
 ) -> None:
@@ -1108,6 +1384,7 @@ def test_exact_drawing_link_wins_over_overlapping_owner_geometry_and_is_order_st
     assert shuffled_graph.drawing_owner_bindings == graph.drawing_owner_bindings
 
 
+@time_test
 def test_geometry_derived_table_drawing_link_is_not_owner_authority(
     tmp_path: Path,
 ) -> None:
@@ -1149,6 +1426,7 @@ def test_geometry_derived_table_drawing_link_is_not_owner_authority(
 
 
 
+@time_test
 def test_unowned_text_observations_receive_explicit_page_root_block_scope(
     tmp_path: Path,
 ) -> None:
@@ -1196,6 +1474,7 @@ def test_unowned_text_observations_receive_explicit_page_root_block_scope(
     assert all(artifact.owner_path[-1].element_type == "page_root" for artifact in joint.artifacts)
 
 
+@time_test
 def test_notation_candidates_preserve_source_tokens_and_lexical_alternatives(
     tmp_path: Path,
 ) -> None:
@@ -1258,6 +1537,7 @@ def test_notation_candidates_preserve_source_tokens_and_lexical_alternatives(
     )
 
 
+@time_test
 def test_sd05_candidates_bind_to_p3_claims_and_preserve_ambiguity(
     tmp_path: Path,
 ) -> None:
@@ -1296,6 +1576,7 @@ def test_sd05_candidates_bind_to_p3_claims_and_preserve_ambiguity(
     evidence_index.verify_binding(archive, source_index)
 
 
+@time_test
 def test_notation_total_token_limit_preserves_inventory_and_terminal_outcomes(
     tmp_path: Path,
 ) -> None:
@@ -1335,6 +1616,7 @@ def test_notation_total_token_limit_preserves_inventory_and_terminal_outcomes(
     }
 
 
+@time_test
 def test_sd05_compositional_grammar_extracts_inline_math_subregion_and_ranges(
     tmp_path: Path,
 ) -> None:
@@ -1383,6 +1665,7 @@ def test_sd05_compositional_grammar_extracts_inline_math_subregion_and_ranges(
     assert candidate.parser_version
 
 
+@time_test
 def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
     tmp_path: Path,
 ) -> None:
@@ -1676,6 +1959,7 @@ def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
         ),
     ),
 )
+@time_test
 def test_prime_composite_bases_project_exact_g08_ownership(
     tmp_path: Path,
     case_name: str,
@@ -2213,6 +2497,7 @@ def test_prime_composite_bases_project_exact_g08_ownership(
             assert "leaf_overlap" in ownership.reason_codes
 
 
+@time_test
 def test_unsupported_argument_list_production_is_not_projected() -> None:
     assert _function_argument_list_role_positions(
         "function.argument_list.unsupported.v1"
@@ -2228,6 +2513,7 @@ def test_unsupported_argument_list_production_is_not_projected() -> None:
         ("repeated-comma", "sin(x,,y)′"),
     ),
 )
+@time_test
 def test_function_argument_lists_reject_missing_or_misplaced_separators(
     tmp_path: Path,
     case_name: str,
@@ -2260,6 +2546,7 @@ def test_function_argument_lists_reject_missing_or_misplaced_separators(
     )
 
 
+@time_test
 def test_unsupported_prime_subtree_emits_source_scoped_incomplete_decision(
     tmp_path: Path,
 ) -> None:
@@ -2310,6 +2597,7 @@ def test_unsupported_prime_subtree_emits_source_scoped_incomplete_decision(
     )
 
 
+@time_test
 def test_rejected_function_root_does_not_publish_projected_descendants(
     tmp_path: Path,
 ) -> None:
@@ -2434,6 +2722,7 @@ def test_rejected_function_root_does_not_publish_projected_descendants(
     )
 
 
+@time_test
 def test_notation_candidates_reject_cross_page_relationship_graphs(
     tmp_path: Path,
 ) -> None:
@@ -2448,6 +2737,7 @@ def test_notation_candidates_reject_cross_page_relationship_graphs(
         build_notation_candidate_set(spatial_map, wrong_page)
 
 
+@time_test
 def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
     tmp_path: Path,
 ) -> None:
@@ -2538,6 +2828,7 @@ def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
     ("blocker_count", "expected_visibility"),
     [(0, "clear"), (1, "blocked"), (2, "blocked")],
 )
+@time_test
 def test_writing_direction_adjacency_records_clear_and_intervening_p2_observations(
     tmp_path: Path,
     blocker_count: int,
@@ -2586,6 +2877,7 @@ def test_writing_direction_adjacency_records_clear_and_intervening_p2_observatio
 
 
 
+@time_test
 def test_provider_sequence_retains_source_order_when_glyph_geometry_is_missing(
     tmp_path: Path,
 ) -> None:
@@ -2623,6 +2915,7 @@ def test_provider_sequence_retains_source_order_when_glyph_geometry_is_missing(
     _assert_candidate_p2_locators(sequence_edges[0], changed_map)
 
 
+@time_test
 def test_provider_sequence_abstains_for_a_line_with_incomplete_source_order(
     tmp_path: Path,
 ) -> None:
@@ -2661,6 +2954,7 @@ def test_provider_sequence_abstains_for_a_line_with_incomplete_source_order(
     assert target.observation_id in graph.unmeasured_character_ids
 
 
+@time_test
 def test_cross_line_projection_candidate_survives_a_blocked_direct_segment(
     tmp_path: Path,
 ) -> None:
@@ -2707,6 +3001,7 @@ def test_cross_line_projection_candidate_survives_a_blocked_direct_segment(
     _assert_candidate_p2_locators(candidate, spatial_map)
 
 
+@time_test
 def test_vertical_drawing_primitive_is_not_filtered_by_page_axis_extent(
     tmp_path: Path,
 ) -> None:
@@ -2743,6 +3038,7 @@ def test_vertical_drawing_primitive_is_not_filtered_by_page_axis_extent(
     _assert_candidate_p2_locators(candidate, spatial_map)
 
 
+@time_test
 def test_sd18_multi_column_and_spanning_region_context_is_reused_by_graph(
     tmp_path: Path,
 ) -> None:
@@ -2808,6 +3104,7 @@ def test_sd18_multi_column_and_spanning_region_context_is_reused_by_graph(
 
 
 
+@time_test
 def test_notation_candidates_keep_cross_region_edges_within_the_same_owner(
     tmp_path: Path,
 ) -> None:
@@ -2839,6 +3136,7 @@ def test_notation_candidates_keep_cross_region_edges_within_the_same_owner(
     assert result.scope_qualification.global_resolution_eligible
 
 
+@time_test
 def test_unresolved_page_traversal_is_context_not_a_notation_gate(
     tmp_path: Path,
 ) -> None:
@@ -2883,6 +3181,7 @@ def test_unresolved_page_traversal_is_context_not_a_notation_gate(
     assert result.scope_qualification.global_resolution_eligible
 
 
+@time_test
 def test_relationship_candidates_never_cross_existing_paragraph_owners(
     tmp_path: Path,
 ) -> None:
@@ -2906,6 +3205,7 @@ def test_relationship_candidates_never_cross_existing_paragraph_owners(
     )
 
 
+@time_test
 def test_relationship_candidate_limit_fails_without_returning_partial_graph(
     tmp_path: Path,
 ) -> None:
@@ -2921,6 +3221,7 @@ def test_relationship_candidate_limit_fails_without_returning_partial_graph(
     assert captured.value.report.reason_code == "candidate_edge_budget_exhausted"
 
 
+@time_test
 def test_layout_map_must_match_exact_spatial_observation_inventory(
     tmp_path: Path,
 ) -> None:
@@ -2941,6 +3242,7 @@ def test_layout_map_must_match_exact_spatial_observation_inventory(
         )
 
 
+@time_test
 def test_layout_map_must_match_exact_spatial_page_frame(
     tmp_path: Path,
 ) -> None:
@@ -2962,32 +3264,17 @@ def test_layout_map_must_match_exact_spatial_page_frame(
 
 
 
+@time_test
 def test_fraction_resolver_requires_sd05_grammar_candidate_before_using_geometry(
     tmp_path: Path,
 ) -> None:
     source = tmp_path / "fraction-owner.pdf"
     _fraction_pdf(source)
-    limits = _limits()
-    admitted = admit_source(
-        source, staging_directory=tmp_path / "admitted", limits=limits
-    )
-    capture_run = capture_pdf_to_archive(
-        admitted,
-        profile=create_pymupdf_capture_profile(limits),
-        archive_directory=tmp_path / "archive",
-    )
-    archive = load_capture_archive(capture_run.archive_path)
-    source_index = build_source_observation_index(archive)
-    _claim_inputs_by_archive[archive.archive_id] = (archive, source_index)
-    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    archive, spatial_map = _cached_captured_map(source, tmp_path)
     document = _document_with_owners(
         archive, one_owner=True, bind_drawings=True
     )
-    layout_map = build_page_layout_map(spatial_map)
-    graph = build_notation_relationship_graph(
-        spatial_map, document, layout_map=layout_map
-    )
-    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    layout_map, graph, candidate_set = _cached_downstream(spatial_map, document)
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
@@ -3074,6 +3361,7 @@ def test_fraction_resolver_requires_sd05_grammar_candidate_before_using_geometry
     assert projection_edges
 
 
+@time_test
 def test_fraction_ownership_allows_nested_children_but_rejects_sibling_leaf_overlap(
     tmp_path: Path,
 ) -> None:
@@ -3632,29 +3920,15 @@ def test_fraction_ownership_allows_nested_children_but_rejects_sibling_leaf_over
     assert "schema_mismatch" in invalid_scope_validation.reason_codes
 
 
+@time_test
 def test_script_resolver_abstains_without_source_supported_measurement_uncertainty(
     tmp_path: Path,
 ) -> None:
     source = tmp_path / "script-owner.pdf"
     _script_pdf(source)
-    limits = _limits()
-    admitted = admit_source(
-        source, staging_directory=tmp_path / "admitted", limits=limits
-    )
-    capture_run = capture_pdf_to_archive(
-        admitted,
-        profile=create_pymupdf_capture_profile(limits),
-        archive_directory=tmp_path / "archive",
-    )
-    archive = load_capture_archive(capture_run.archive_path)
-    source_index = build_source_observation_index(archive)
-    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    archive, spatial_map = _cached_captured_map(source, tmp_path)
     document = _document_with_owners(archive, one_owner=True)
-    layout_map = build_page_layout_map(spatial_map)
-    graph = build_notation_relationship_graph(
-        spatial_map, document, layout_map=layout_map
-    )
-    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    layout_map, graph, candidate_set = _cached_downstream(spatial_map, document)
     grammar_candidates = [
         item for item in candidate_set.candidates
         if (
@@ -3695,6 +3969,7 @@ def test_script_resolver_abstains_without_source_supported_measurement_uncertain
     )
 
 
+@time_test
 def test_sd06_horizontal_baseline_raised_lowered_measurement_contract(
     tmp_path: Path,
 ) -> None:
@@ -3723,23 +3998,9 @@ def test_sd06_horizontal_baseline_raised_lowered_measurement_contract(
     )
 
     source = generated / "horizontal_baseline_raised_lowered.pdf"
-    limits = _limits()
-    admitted = admit_source(
-        source, staging_directory=tmp_path / "admitted", limits=limits
-    )
-    capture_run = capture_pdf_to_archive(
-        admitted,
-        profile=create_pymupdf_capture_profile(limits),
-        archive_directory=tmp_path / "archive",
-    )
-    archive = load_capture_archive(capture_run.archive_path)
-    source_index = build_source_observation_index(archive)
-    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    archive, spatial_map = _cached_captured_map(source, tmp_path)
     document = _document_with_owners(archive, one_owner=True)
-    layout_map = build_page_layout_map(spatial_map)
-    graph = build_notation_relationship_graph(
-        spatial_map, document, layout_map=layout_map
-    )
+    layout_map, graph, candidate_set = _cached_downstream(spatial_map, document)
 
     observations = {
         item.text: item
@@ -3847,6 +4108,7 @@ def test_sd06_horizontal_baseline_raised_lowered_measurement_contract(
     )
 
 
+@time_test
 def test_sd06_preserves_rotated_latin_writing_direction_and_local_axes(
     tmp_path: Path,
 ) -> None:
@@ -3877,23 +4139,9 @@ def test_sd06_preserves_rotated_latin_writing_direction_and_local_axes(
     directions: list[tuple[float, float]] = []
     for case_id in ("rotated_latin_90", "rotated_latin_270"):
         source = generated / f"{case_id}.pdf"
-        limits = _limits()
-        admitted = admit_source(
-            source, staging_directory=tmp_path / f"{case_id}-admitted", limits=limits
-        )
-        capture_run = capture_pdf_to_archive(
-            admitted,
-            profile=create_pymupdf_capture_profile(limits),
-            archive_directory=tmp_path / f"{case_id}-archive",
-        )
-        archive = load_capture_archive(capture_run.archive_path)
-        source_index = build_source_observation_index(archive)
-        spatial_map = build_page_spatial_map(archive, source_index, 1)
+        archive, spatial_map = _cached_captured_map(source, tmp_path)
         document = _document_with_owners(archive, one_owner=True)
-        layout_map = build_page_layout_map(spatial_map)
-        graph = build_notation_relationship_graph(
-            spatial_map, document, layout_map=layout_map
-        )
+        layout_map, graph, candidate_set = _cached_downstream(spatial_map, document)
 
         assert graph.layout_map_id == layout_map.page_layout_id
         assert (
@@ -3917,6 +4165,7 @@ def test_sd06_preserves_rotated_latin_writing_direction_and_local_axes(
     assert sum(a * b for a, b in zip(*directions, strict=True)) < -0.99
 
 
+@time_test
 def test_equation_corpus_pdf_retains_scripts_without_unqualified_attachment(
     tmp_path: Path,
 ) -> None:
@@ -3928,27 +4177,13 @@ def test_equation_corpus_pdf_retains_scripts_without_unqualified_attachment(
         / "equation-processing-prototype-v1.pdf"
     )
     assert source.is_file()
-    limits = _limits().model_copy(update={
+    custom_limits = _limits().model_copy(update={
         "max_pages": 100,
         "max_temp_storage_bytes": 100_000_000,
     })
-    admitted = admit_source(
-        source, staging_directory=tmp_path / "admitted", limits=limits
-    )
-    capture_run = capture_pdf_to_archive(
-        admitted,
-        profile=create_pymupdf_capture_profile(limits),
-        archive_directory=tmp_path / "archive",
-    )
-    archive = load_capture_archive(capture_run.archive_path)
-    source_index = build_source_observation_index(archive)
-    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    archive, spatial_map = _cached_captured_map(source, tmp_path, limits=custom_limits)
     document = _document_with_owners(archive, one_owner=False)
-    layout_map = build_page_layout_map(spatial_map)
-    graph = build_notation_relationship_graph(
-        spatial_map, document, layout_map=layout_map
-    )
-    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    layout_map, graph, candidate_set = _cached_downstream(spatial_map, document)
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
@@ -3978,6 +4213,7 @@ def test_equation_corpus_pdf_retains_scripts_without_unqualified_attachment(
 
 
 
+@time_test
 def test_notation_resolver_rejects_tampered_candidate_lineage(
     tmp_path: Path,
 ) -> None:
@@ -4006,6 +4242,7 @@ def test_notation_resolver_rejects_tampered_candidate_lineage(
         )
 
 
+@time_test
 def test_notation_resolver_fails_closed_when_global_scope_is_blocked(
     tmp_path: Path,
 ) -> None:
@@ -4044,6 +4281,7 @@ def test_notation_resolver_fails_closed_when_global_scope_is_blocked(
 
 
 
+@time_test
 def test_notation_resolver_does_not_mark_grammar_recognized_equations_unsupported(
     tmp_path: Path,
 ) -> None:
@@ -4066,31 +4304,17 @@ def test_notation_resolver_does_not_mark_grammar_recognized_equations_unsupporte
 
 
 
+@time_test
 def test_fraction_resolver_preserves_ambiguous_geometry_without_sd05_candidate(
     tmp_path: Path,
 ) -> None:
     source = tmp_path / "ambiguous-fraction-owner.pdf"
     _ambiguous_fraction_pdf(source)
-    limits = _limits()
-    admitted = admit_source(
-        source, staging_directory=tmp_path / "admitted", limits=limits
-    )
-    capture_run = capture_pdf_to_archive(
-        admitted,
-        profile=create_pymupdf_capture_profile(limits),
-        archive_directory=tmp_path / "archive",
-    )
-    archive = load_capture_archive(capture_run.archive_path)
-    source_index = build_source_observation_index(archive)
-    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    archive, spatial_map = _cached_captured_map(source, tmp_path)
     document = _document_with_owners(
         archive, one_owner=True, bind_drawings=True
     )
-    layout_map = build_page_layout_map(spatial_map)
-    graph = build_notation_relationship_graph(
-        spatial_map, document, layout_map=layout_map
-    )
-    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    layout_map, graph, candidate_set = _cached_downstream(spatial_map, document)
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
@@ -4107,29 +4331,15 @@ def test_fraction_resolver_preserves_ambiguous_geometry_without_sd05_candidate(
     )
 
 
+@time_test
 def test_fraction_resolver_does_not_claim_unowned_drawing_components(
     tmp_path: Path,
 ) -> None:
     source = tmp_path / "unowned-fraction-owner.pdf"
     _fraction_pdf(source)
-    limits = _limits()
-    admitted = admit_source(
-        source, staging_directory=tmp_path / "admitted", limits=limits
-    )
-    capture_run = capture_pdf_to_archive(
-        admitted,
-        profile=create_pymupdf_capture_profile(limits),
-        archive_directory=tmp_path / "archive",
-    )
-    archive = load_capture_archive(capture_run.archive_path)
-    source_index = build_source_observation_index(archive)
-    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    archive, spatial_map = _cached_captured_map(source, tmp_path)
     document = _document_with_owners(archive, one_owner=True)
-    layout_map = build_page_layout_map(spatial_map)
-    graph = build_notation_relationship_graph(
-        spatial_map, document, layout_map=layout_map
-    )
-    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    layout_map, graph, candidate_set = _cached_downstream(spatial_map, document)
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
@@ -4152,6 +4362,7 @@ def test_fraction_resolver_does_not_claim_unowned_drawing_components(
 
 
 
+@time_test
 def test_lexical_alternatives_distinguish_scripts_from_math_symbols() -> None:
     assert {
         item.kind for item in _lexical_alternatives("²")
@@ -4168,6 +4379,7 @@ def test_lexical_alternatives_distinguish_scripts_from_math_symbols() -> None:
 
 
 
+@time_test
 def test_notation_resolver_rejects_tampered_relationship_graph_identity(
     tmp_path: Path,
 ) -> None:
@@ -4196,6 +4408,7 @@ def test_notation_resolver_rejects_tampered_relationship_graph_identity(
         (ElementType.TABLE_CELL, "table_cell"),
     ],
 )
+@time_test
 def test_explicit_source_address_attribution_supports_canonical_content_owners(
     tmp_path: Path,
     owner_type: ElementType,
@@ -4241,31 +4454,17 @@ def test_explicit_source_address_attribution_supports_canonical_content_owners(
 
 
 
+@time_test
 def test_fraction_resolver_preserves_competing_bar_geometry_without_sd05_candidate(
     tmp_path: Path,
 ) -> None:
     source = tmp_path / "competing-fractions.pdf"
     _competing_fraction_pdf(source)
-    limits = _limits()
-    admitted = admit_source(
-        source, staging_directory=tmp_path / "admitted", limits=limits
-    )
-    capture_run = capture_pdf_to_archive(
-        admitted,
-        profile=create_pymupdf_capture_profile(limits),
-        archive_directory=tmp_path / "archive",
-    )
-    archive = load_capture_archive(capture_run.archive_path)
-    source_index = build_source_observation_index(archive)
-    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    archive, spatial_map = _cached_captured_map(source, tmp_path)
     document = _document_with_owners(
         archive, one_owner=True, bind_drawings=True
     )
-    layout_map = build_page_layout_map(spatial_map)
-    graph = build_notation_relationship_graph(
-        spatial_map, document, layout_map=layout_map
-    )
-    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    layout_map, graph, candidate_set = _cached_downstream(spatial_map, document)
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
@@ -4323,29 +4522,14 @@ def _capture_m1b_generated_case(
         text=True,
     )
     limits = _limits()
-    admitted = admit_source(
-        generated / f"{case_id}.pdf",
-        staging_directory=tmp_path / "admitted",
-        limits=limits,
-    )
-    capture_run = capture_pdf_to_archive(
-        admitted,
-        profile=create_pymupdf_capture_profile(limits),
-        archive_directory=tmp_path / "archive",
-    )
-    archive = load_capture_archive(capture_run.archive_path)
-    source_index = build_source_observation_index(archive)
-    _claim_inputs_by_archive[archive.archive_id] = (archive, source_index)
-    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    source = generated / f"{case_id}.pdf"
+    archive, spatial_map = _cached_captured_map(source, tmp_path, limits=limits)
     document = _document_with_owners(
         archive,
         one_owner=one_owner,
         separate_span_owners=separate_span_owners,
     )
-    layout_map = build_page_layout_map(spatial_map)
-    graph = build_notation_relationship_graph(
-        spatial_map, document, layout_map=layout_map
-    )
+    layout_map, graph = _cached_downstream(spatial_map, document)[:2]
     return archive, spatial_map, document, graph
 
 
@@ -4364,6 +4548,7 @@ def _normal_origin(
     return origin[0] * -direction[1] + origin[1] * direction[0]
 
 
+@time_test
 def test_sd06_mixed_font_sizes_preserve_one_horizontal_baseline(
     tmp_path: Path,
 ) -> None:
@@ -4403,6 +4588,7 @@ def test_sd06_mixed_font_sizes_preserve_one_horizontal_baseline(
         assert abs(position.normal_offset_from_line_reference) <= 0.5
 
 
+@time_test
 def test_sd06_multi_character_raised_and_lowered_groups_keep_signed_offsets(
     tmp_path: Path,
 ) -> None:
@@ -4449,6 +4635,7 @@ def test_sd06_multi_character_raised_and_lowered_groups_keep_signed_offsets(
     )
 
 
+@time_test
 def test_sd06_neutral_base_group_candidates_do_not_require_sd05_grammar(
     tmp_path: Path,
 ) -> None:
@@ -4524,6 +4711,7 @@ def test_sd06_neutral_base_group_candidates_do_not_require_sd05_grammar(
     ("base_count", "expected_emitted_count", "complete"),
     [(255, 255, True), (256, 256, True), (257, 256, False)],
 )
+@time_test
 def test_script_group_cap_preserves_prefix_and_exact_frontier(
     tmp_path: Path,
     base_count: int,
@@ -4637,6 +4825,7 @@ def test_script_group_cap_preserves_prefix_and_exact_frontier(
         assert report.next_unprocessed_candidate_key[-1] == tokens[base_count - 1].token_id
 
 
+@time_test
 def test_script_group_rejects_mixed_coordinate_frames_across_owner_lines(
     tmp_path: Path,
 ) -> None:
@@ -4719,6 +4908,7 @@ def test_script_group_rejects_mixed_coordinate_frames_across_owner_lines(
     )
 
 
+@time_test
 def test_text_marker_observations_share_one_consuming_owner(
     tmp_path: Path,
 ) -> None:
@@ -4813,6 +5003,7 @@ def test_text_marker_observations_share_one_consuming_owner(
     }
 
 
+@time_test
 def test_sd06_nested_script_candidates_preserve_parent_child_lineage(
     tmp_path: Path,
 ) -> None:
@@ -4855,6 +5046,7 @@ def test_sd06_nested_script_candidates_preserve_parent_child_lineage(
     ).script_attachment_candidates == result.script_attachment_candidates
 
 
+@time_test
 def test_sd06_nested_script_candidates_support_opposite_global_position(
     tmp_path: Path,
 ) -> None:
@@ -4894,6 +5086,7 @@ def test_sd06_nested_script_candidates_support_opposite_global_position(
     )
 
 
+@time_test
 def test_sd06_nested_script_hierarchy_does_not_cross_owner_boundaries(
     tmp_path: Path,
 ) -> None:
@@ -4939,6 +5132,7 @@ def test_sd06_nested_script_hierarchy_does_not_cross_owner_boundaries(
     assert not result.structures
 
 
+@time_test
 def test_sd06_same_level_adjacent_scripts_remain_one_group_not_nested(
     tmp_path: Path,
 ) -> None:
@@ -4970,6 +5164,7 @@ def test_sd06_same_level_adjacent_scripts_remain_one_group_not_nested(
     assert not result.structures
 
 
+@time_test
 def test_sd06_nested_script_with_competing_parent_preserves_ambiguity(
     tmp_path: Path,
 ) -> None:
@@ -5033,6 +5228,7 @@ def test_sd06_nested_script_with_competing_parent_preserves_ambiguity(
     assert not result.structures
 
 
+@time_test
 def test_sd06_incompletely_measured_token_cannot_become_a_base_candidate(
     tmp_path: Path,
 ) -> None:
@@ -5091,6 +5287,7 @@ def test_sd06_incompletely_measured_token_cannot_become_a_base_candidate(
         (0.5, "lowered"), (0.500001, "lowered"),
     ],
 )
+@time_test
 def test_sd06_neutral_baseline_band_has_explicit_inclusive_boundary(
     tmp_path: Path,
     offset: float,
@@ -5133,6 +5330,7 @@ def test_sd06_neutral_baseline_band_has_explicit_inclusive_boundary(
     assert target_candidates[0].position == expected_position
 
 
+@time_test
 def test_sd06_dominant_span_size_reference_resists_script_population_skew(
     tmp_path: Path,
 ) -> None:
@@ -5174,6 +5372,7 @@ def test_sd06_dominant_span_size_reference_resists_script_population_skew(
 
 
 @pytest.mark.parametrize("missing_evidence", ["origin", "bounds", "direction", "zero_direction"])
+@time_test
 def test_sd06_missing_or_invalid_geometry_is_left_unmeasured(
     tmp_path: Path,
     missing_evidence: str,
@@ -5231,6 +5430,7 @@ def test_sd06_missing_or_invalid_geometry_is_left_unmeasured(
         assert not (character_ids & measured_ids)
 
 
+@time_test
 def test_sd06_conflicting_direction_records_are_not_silently_selected(
     tmp_path: Path,
 ) -> None:
@@ -5270,6 +5470,7 @@ def test_sd06_conflicting_direction_records_are_not_silently_selected(
     )
 
 
+@time_test
 def test_sd06_negative_controls_keep_geometry_separate_from_semantic_roles(
     tmp_path: Path,
 ) -> None:
@@ -5304,6 +5505,7 @@ def test_sd06_negative_controls_keep_geometry_separate_from_semantic_roles(
     assert "subscript_role" not in serialized
 
 
+@time_test
 def test_sd06_ambiguous_base_predecessors_abstain_instead_of_selecting_one(
     tmp_path: Path,
 ) -> None:
@@ -5375,6 +5577,7 @@ def test_sd06_ambiguous_base_predecessors_abstain_instead_of_selecting_one(
     assert not result.structures
 
 
+@time_test
 def test_sd06_owner_boundary_prevents_cross_owner_script_attachment(
     tmp_path: Path,
 ) -> None:
@@ -5422,6 +5625,7 @@ def test_sd06_owner_boundary_prevents_cross_owner_script_attachment(
     )
 
 
+@time_test
 def test_sd06_rotated_text_projects_origins_and_bounds_in_both_directions(
     tmp_path: Path,
 ) -> None:
@@ -5446,25 +5650,10 @@ def test_sd06_rotated_text_projects_origins_and_bounds_in_both_directions(
         text=True,
     )
     for case_id in ("rotated_latin_90", "rotated_latin_270"):
-        limits = _limits()
-        admitted = admit_source(
-            generated / f"{case_id}.pdf",
-            staging_directory=tmp_path / f"{case_id}-admitted",
-            limits=limits,
-        )
-        capture_run = capture_pdf_to_archive(
-            admitted,
-            profile=create_pymupdf_capture_profile(limits),
-            archive_directory=tmp_path / f"{case_id}-archive",
-        )
-        archive = load_capture_archive(capture_run.archive_path)
-        source_index = build_source_observation_index(archive)
-        spatial_map = build_page_spatial_map(archive, source_index, 1)
+        source = generated / f"{case_id}.pdf"
+        archive, spatial_map = _cached_captured_map(source, tmp_path)
         document = _document_with_owners(archive, one_owner=True)
-        layout_map = build_page_layout_map(spatial_map)
-        graph = build_notation_relationship_graph(
-            spatial_map, document, layout_map=layout_map
-        )
+        layout_map, graph, candidate_set = _cached_downstream(spatial_map, document)
         characters = [
             item for item in spatial_map.observations
             if item.kind == "text_character"
@@ -5517,6 +5706,7 @@ def test_sd06_rotated_text_projects_origins_and_bounds_in_both_directions(
 
 
 @pytest.mark.parametrize("contradiction", ["origin_outside_bbox", "reversed_bbox"])
+@time_test
 def test_sd06_contradictory_origin_or_bbox_evidence_is_not_measured(
     tmp_path: Path,
     contradiction: str,
@@ -5559,6 +5749,7 @@ def test_sd06_contradictory_origin_or_bbox_evidence_is_not_measured(
         "unit_negative_control",
     ],
 )
+@time_test
 def test_sd06_semantic_negative_controls_do_not_resolve_geometry_alone(
     tmp_path: Path,
     case_id: str,
@@ -5602,6 +5793,7 @@ def test_sd06_semantic_negative_controls_do_not_resolve_geometry_alone(
         ("writing_mode", "missing_or_conflicting_line_basis"),
     ],
 )
+@time_test
 def test_sd06_measurement_abstentions_have_reason_specific_identity_bound_dispositions(
     tmp_path: Path,
     missing_evidence: str,
@@ -5647,6 +5839,7 @@ def test_sd06_measurement_abstentions_have_reason_specific_identity_bound_dispos
     assert graph.verify_identity()
 
 
+@time_test
 def test_sd06_position_measurements_retain_unqualified_reference_provenance(
     tmp_path: Path,
 ) -> None:
@@ -5690,6 +5883,7 @@ def test_sd06_position_measurements_retain_unqualified_reference_provenance(
     assert changed_graph.verify_identity()
 
 
+@time_test
 def test_sd06_explicit_vertical_wmode_uses_local_axis_but_remains_unqualified(
     tmp_path: Path,
 ) -> None:
@@ -5731,6 +5925,7 @@ def test_sd06_explicit_vertical_wmode_uses_local_axis_but_remains_unqualified(
 
 
 
+@time_test
 def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_provenance(
     tmp_path: Path,
 ) -> None:
@@ -5802,6 +5997,7 @@ def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_prov
     assert not tampered_graph.verify_identity()
 
 
+@time_test
 def test_c1_abstains_page_relative_relations_when_page_frame_is_incompatible(
     tmp_path: Path,
 ) -> None:
@@ -5833,6 +6029,7 @@ def test_c1_abstains_page_relative_relations_when_page_frame_is_incompatible(
     )
 
 
+@time_test
 def test_c2_row_hypotheses_preserve_mixed_size_bridge_membership_and_pairwise_geometry(
     tmp_path: Path,
 ) -> None:
@@ -5912,6 +6109,7 @@ def test_c2_row_hypotheses_preserve_mixed_size_bridge_membership_and_pairwise_ge
         )
 
 
+@time_test
 def test_c1_c2_geometry_comparison_budget_fails_without_partial_graph(
     tmp_path: Path,
 ) -> None:
@@ -5928,6 +6126,7 @@ def test_c1_c2_geometry_comparison_budget_fails_without_partial_graph(
 
 
 
+@time_test
 def test_c1_c2_page_geometry_and_row_hypotheses_preserve_page_context_across_owners(
     tmp_path: Path,
 ) -> None:
@@ -5987,6 +6186,7 @@ def test_c1_c2_page_geometry_and_row_hypotheses_preserve_page_context_across_own
 
 
 
+@time_test
 def test_c1_page_relative_relations_use_page_axes_for_rotated_english_text(
     tmp_path: Path,
 ) -> None:
@@ -6012,6 +6212,7 @@ def test_c1_page_relative_relations_use_page_axes_for_rotated_english_text(
 
 
 
+@time_test
 def test_c1_edge_contact_and_diagonal_corner_proximity_keep_exact_measurements(
     tmp_path: Path,
 ) -> None:
@@ -6074,6 +6275,7 @@ def test_c1_edge_contact_and_diagonal_corner_proximity_keep_exact_measurements(
 
 
 
+@time_test
 def test_g02_correspondence_is_exact_reversible_and_iteration_order_invariant(
     tmp_path: Path,
 ) -> None:
@@ -6117,6 +6319,7 @@ def test_g02_correspondence_is_exact_reversible_and_iteration_order_invariant(
     )
 
 
+@time_test
 def test_g02_correspondence_budget_aborts_without_partial_publication(
     tmp_path: Path,
 ) -> None:
@@ -6132,6 +6335,7 @@ def test_g02_correspondence_budget_aborts_without_partial_publication(
 
 
 
+@time_test
 def test_g03_glyph_local_pair_measurements_are_bounded_and_source_derived(
     tmp_path: Path,
 ) -> None:
@@ -6229,6 +6433,7 @@ def test_g03_glyph_local_pair_measurements_are_bounded_and_source_derived(
         assert transformed_values[key] == pytest.approx(original[key], rel=1e-9, abs=1e-9)
 
 
+@time_test
 def test_g04_policy_context_is_immutable_and_missing_font_metrics_are_unavailable(
     tmp_path: Path,
 ) -> None:
@@ -6280,6 +6485,7 @@ def test_g04_policy_context_is_immutable_and_missing_font_metrics_are_unavailabl
 
 
 
+@time_test
 def test_g02_retains_ligature_one_to_many_and_many_to_one_alternatives(
     tmp_path: Path,
 ) -> None:
@@ -6387,6 +6593,7 @@ def test_g02_retains_ligature_one_to_many_and_many_to_one_alternatives(
     )
 
 
+@time_test
 def test_g02_preserves_competing_exact_alternatives_without_selecting_a_winner(
     tmp_path: Path,
 ) -> None:
@@ -6521,6 +6728,7 @@ def _layout_map_with_overlapping_region(layout_map: PageLayoutMap) -> PageLayout
     })
 
 
+@time_test
 def test_relationship_graph_preserves_overlapping_region_memberships_and_row_union(
     tmp_path: Path,
 ) -> None:
@@ -6565,6 +6773,7 @@ def test_relationship_graph_preserves_overlapping_region_memberships_and_row_uni
     assert graph.verify_identity()
 
 
+@time_test
 def test_region_and_row_provenance_change_request_and_joint_node_identity(
     tmp_path: Path,
 ) -> None:
@@ -6718,6 +6927,7 @@ def test_region_and_row_provenance_change_request_and_joint_node_identity(
 
 
 @pytest.mark.parametrize("owner_scope", ["cross_owner", "contains_unattributed"])
+@time_test
 def test_row_hypotheses_with_mixed_or_missing_ownership_do_not_seed_requests(
     tmp_path: Path,
     owner_scope: str,
@@ -6751,6 +6961,7 @@ def test_row_hypotheses_with_mixed_or_missing_ownership_do_not_seed_requests(
     )
 
 
+@time_test
 def test_identical_geometry_in_distinct_owners_never_shares_a_seed(
     tmp_path: Path,
 ) -> None:
@@ -6810,6 +7021,7 @@ def test_identical_geometry_in_distinct_owners_never_shares_a_seed(
     )
 
 
+@time_test
 def test_geometry_request_spans_multiple_rows_and_regions_with_one_owner_and_frame(
     tmp_path: Path,
 ) -> None:
@@ -6910,6 +7122,7 @@ def test_geometry_request_spans_multiple_rows_and_regions_with_one_owner_and_fra
     ))
 
 
+@time_test
 def test_geometry_request_budget_retains_processed_requests_and_marks_partial_coverage(
     tmp_path: Path,
 ) -> None:
@@ -6948,6 +7161,7 @@ def test_geometry_request_budget_retains_processed_requests_and_marks_partial_co
     assert "region_hypothesis_budget_exhausted" in result.region_coverage_reasons
 
 
+@time_test
 def test_region_coverage_is_unavailable_without_blocking_local_candidates(
     tmp_path: Path,
 ) -> None:
@@ -6968,6 +7182,7 @@ def test_region_coverage_is_unavailable_without_blocking_local_candidates(
     assert graph.scope_qualification.global_resolution_eligible
 
 
+@time_test
 def test_row_budget_exhaustion_preserves_emitted_hypotheses_and_marks_partial_coverage(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -7018,6 +7233,7 @@ def test_row_budget_exhaustion_preserves_emitted_hypotheses_and_marks_partial_co
     assert "region_hypothesis_budget_exhausted" in graph.scope_qualification.region_coverage_reasons
 
 
+@time_test
 def test_relationship_graph_membership_is_deterministic_under_shuffled_inputs(
     tmp_path: Path,
 ) -> None:
@@ -7082,6 +7298,7 @@ def test_relationship_graph_membership_is_deterministic_under_shuffled_inputs(
     assert shuffled_joint_nodes == baseline_joint_nodes
 
 
+@time_test
 def test_drawing_line_candidates_retain_exact_parent_paint_context_without_seqno_join(
     tmp_path: Path,
 ) -> None:
@@ -7212,6 +7429,7 @@ def test_drawing_line_candidates_retain_exact_parent_paint_context_without_seqno
     assert changed_width_graph.graph_id != graph.graph_id
 
 
+@time_test
 def test_drawing_parent_lookup_rejects_missing_and_duplicate_parents_without_dropping_children(
     tmp_path: Path,
 ) -> None:
@@ -7270,6 +7488,7 @@ def test_drawing_parent_lookup_rejects_missing_and_duplicate_parents_without_dro
     assert duplicate_labels["source_parent_unavailable_reason"] == "drawing_parent_ambiguous"
 
 
+@time_test
 def test_same_bounds_drawing_records_keep_distinct_exact_parents(tmp_path: Path) -> None:
     source = tmp_path / "same-bounds-drawings.pdf"
     source_document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
@@ -7304,6 +7523,7 @@ def test_same_bounds_drawing_records_keep_distinct_exact_parents(tmp_path: Path)
     assert not reasons
 
 
+@time_test
 def test_degenerate_lines_and_non_line_primitives_keep_neutral_measurement_bases(
     tmp_path: Path,
 ) -> None:
@@ -7433,6 +7653,7 @@ def test_degenerate_lines_and_non_line_primitives_keep_neutral_measurement_bases
     assert quad_values["source_quad_aabb_height"] == 6.0
 
 
+@time_test
 def test_unowned_drawing_inside_text_bounds_remains_page_context_only(
     tmp_path: Path,
 ) -> None:
@@ -7482,6 +7703,7 @@ def test_unowned_drawing_inside_text_bounds_remains_page_context_only(
     )
 
 
+@time_test
 def test_drawing_and_text_with_overlapping_geometry_do_not_cross_canonical_owners(
     tmp_path: Path,
 ) -> None:
@@ -7565,6 +7787,7 @@ def test_drawing_and_text_with_overlapping_geometry_do_not_cross_canonical_owner
 
 
 @pytest.mark.parametrize("scene", ["table_border", "underline", "minus_sign"])
+@time_test
 def test_rule_shaped_drawings_remain_neutral_candidates(
     tmp_path: Path,
     scene: str,
@@ -7630,6 +7853,7 @@ def test_rule_shaped_drawings_remain_neutral_candidates(
         )),
     ),
 )
+@time_test
 def test_prime_projection_owns_grouped_additive_and_function_bases(
     tmp_path: Path,
     expression: str,

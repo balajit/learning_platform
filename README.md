@@ -102,6 +102,13 @@ uv run ruff format src/learning_platform tests
 uv run pytest
 ```
 
+Run the notation relationship suite in six-test, fresh-process batches to bound memory use. The runner allows two concurrent batches by default; set `-n N` to change the maximum concurrency.
+
+```bash
+uv run --python 3.13 --group dev python scripts/run_notation_relationship_tests.py
+uv run --python 3.13 --group dev python scripts/run_notation_relationship_tests.py -n 4
+```
+
 ### Migrations
 
 The LP schema uses the separate Alembic chain configured by alembic.lp.ini. Set DATABASE_URL to the intended database and verify it before applying changes.
